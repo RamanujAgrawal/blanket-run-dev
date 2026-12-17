@@ -29,14 +29,14 @@ blanket-run-dev/
 │   │   └── handlers/
 │   │       ├── dashboard.py           # GET /dashboard
 │   │       ├── collection_points.py   # GET/POST /collection-points, PATCH /collection-points/{pointId}
-│   │       ├── shelters.py            # GET/POST /shelters, PATCH /shelters/{id}/needs
-│   │       ├── pickups.py             # POST /claims, PATCH /claims/{id}/status, /pickups endpoints
+│   │       ├── shelters.py            # GET/POST /shelters, PATCH /shelters/{id}/needs (+ smart reroute hints)
+│   │       ├── pickups.py             # POST /claims, PATCH /claims/{id}/status, POST /claims/{id}/reroute, /pickups
 │   │       └── seed.py                # Starter dataset definitions and seeder logic
 │   └── tests/
 │       ├── conftest.py                # Moto DynamoDB fixtures matching table key schemas
 │       ├── test_dashboard_and_seed.py # Seed, /dashboard, /claims, /shelters/{id}/needs, router tests
 │       ├── test_double_claim.py       # Concurrent double-claim 409, cancel-restore, delivery clamp tests
-│       └── test_midroute_reroute.py   # Mid-route need reduction flagging and reroute alert clearing tests
+│       └── test_midroute_reroute.py   # Mid-route alerts, smart reroute suggestions, split-and-reroute tests
 └── frontend/
     ├── index.html
     ├── package.json
@@ -45,19 +45,23 @@ blanket-run-dev/
     ├── .env.example                   # VITE_API_BASE_URL template
     └── src/
         ├── App.jsx                    # 3-tab state container, 409 conflict handling, BroadcastChannel sync
+        ├── index.css                  # Tailwind setup and 1s update flash keyframes
         ├── api/client.js              # Fetch client reading VITE_API_BASE_URL
+        ├── hooks/
+        │   └── useValueFlash.js       # Tracks live stock drops and alert arrivals for 1s visual highlights
         ├── components/
-        │   ├── Navbar.jsx
-        │   ├── StatsBar.jsx
+        │   ├── Navbar.jsx             # Sticky glassmorphic top bar with solid pill tabs & alert counter
+        │   ├── StatsBar.jsx           # 4-card KPI bar (Blankets, Jackets, Active Pickups, Open Alerts)
+        │   ├── ActivityFeed.jsx       # Timestamped live event timeline sidebar
         │   ├── StatusBadge.jsx
         │   ├── UrgencyBadge.jsx
         │   ├── CollectionPointForm.jsx
         │   ├── ShelterForm.jsx
         │   └── RerouteModal.jsx
         └── pages/
-            ├── VolunteerView.jsx      # Hub stock cards, inline claim form, Simulate Concurrent Claim
-            ├── ShelterView.jsx        # Shelter cards with immediate -5/-1/+1/+5 need controls
-            └── LogisticsLogView.jsx   # Pickups table with lifecycle actions and amber alert banners
+            ├── VolunteerView.jsx      # Hub stock cards with progress bars and inline Claim Pickup form
+            ├── ShelterView.jsx        # Shelter cards with urgency pills and immediate -5/-1/+1/+5 controls
+            └── LogisticsLogView.jsx   # Pickups ledger with status transitions, amber alerts & Split & Reroute
 ```
 
 ---
@@ -70,7 +74,7 @@ All three tables use single-attribute string partition keys:
 |---|---|---|
 | `CollectionPoints` | `pointId` (`S`) | `name`, `location`, `blanketsAvailable`, `jacketsAvailable`, `updatedAt` |
 | `Shelters` | `shelterId` (`S`) | `name`, `location`, `blanketsNeeded`, `jacketsNeeded`, `urgency` (`HIGH` \| `MEDIUM` \| `LOW`), `updatedAt` |
-| `Pickups` | `pickupId` (`S`) | `volunteerName`, `pointId`, `shelterId`, `itemType` (`blankets` \| `jackets`), `quantity`, `status` (`CLAIMED` \| `IN_TRANSIT` \| `DELIVERED` \| `CANCELLED`), `alertMessage`, `updatedAt` |
+| `Pickups` | `pickupId` (`S`) | `volunteerName`, `pointId`, `shelterId`, `itemType` (`blankets` \| `jackets`), `quantity`, `status` (`CLAIMED` \| `IN_TRANSIT` \| `DELIVERED` \| `CANCELLED`), `alertMessage`, `surplusQuantity`, `suggestedTargetShelterId`, `suggestedTargetShelterName`, `note`, `updatedAt` |
 
 ---
 
@@ -81,17 +85,22 @@ All three tables use single-attribute string partition keys:
      - `Update` on `CollectionPoints`: `ConditionExpression = attribute_exists(pointId) AND #avail >= :qty`
      - `ConditionCheck` on `Shelters`: `attribute_exists(shelterId)`
      - `Put` on `Pickups`: `ConditionExpression = attribute_not_exists(pickupId)`
-   - On `ConditionalCheckFailedException` or `TransactionCanceledException`, the API returns **HTTP `409 Conflict`**. The frontend surfaces a red conflict alert and automatically refreshes live inventory.
+   - On `ConditionalCheckFailedException` or `TransactionCanceledException`, the API returns **HTTP `409 Conflict`**. The frontend surfaces a red conflict alert banner, logs the blocked attempt in the Activity Feed, and automatically refreshes live inventory.
 
-2. **Mid-Route Shelter Need Changes (`PATCH /shelters/{id}/needs` or `PATCH /shelters/{shelterId}`)**
+2. **Mid-Route Shelter Need Changes & Smart Reroute Suggestions (`PATCH /shelters/{id}/needs`)**
    - Updates `blanketsNeeded` / `jacketsNeeded` (and optional `urgency`), then scans `Pickups` for active `IN_TRANSIT` runs heading to that shelter.
-   - Whenever total inbound `IN_TRANSIT` quantity exceeds the updated need, affected `IN_TRANSIT` pickups are flagged in `alertMessage` with a `REROUTE WARNING`. If demand later increases above inbound volume, stale reroute alerts are cleared.
+   - Whenever total inbound `IN_TRANSIT` quantity exceeds the updated need, affected `IN_TRANSIT` pickups are flagged in `alertMessage` with a `REROUTE WARNING` and an urgency-ranked recommendation (e.g., `Suggested reroute: North Shelter still needs 6 blankets.`), along with `suggestedTargetShelterId`, `suggestedTargetShelterName`, and `surplusQuantity`.
+   - If demand later increases to cover inbound volume, stale reroute alerts and suggestion fields are cleared automatically.
 
-3. **Safe Status Transitions (`PATCH /claims/{id}/status` or `PATCH /pickups/{pickupId}`)**
+3. **Split & Reroute Surplus (`POST /claims/{id}/reroute`)**
+   - Accepts `{ "keepQuantity": <int>, "targetShelterId": "<id>" }` where `0 <= keepQuantity < current quantity` and the pickup is `IN_TRANSIT`.
+   - Executes a single atomic `transact_write_items` transaction to verify the target shelter, update the original pickup to `keepQuantity` (or `CANCELLED` if `keepQuantity == 0`) while clearing its alert, and create a new `IN_TRANSIT` pickup for `surplus = current_qty - keepQuantity` assigned to `targetShelterId`.
+
+4. **Safe Status Transitions (`PATCH /claims/{id}/status` or `PATCH /pickups/{pickupId}`)**
    - `CLAIMED → IN_TRANSIT`: Conditionally updates status.
    - `CLAIMED | IN_TRANSIT → CANCELLED`: Atomically marks the pickup `CANCELLED` and restores `quantity` back to `CollectionPoints`.
-   - `IN_TRANSIT → DELIVERED`: Atomically marks the pickup `DELIVERED`, clears `alertMessage`, and decrements `Shelters` need (clamped at `0`).
-   - `rerouteShelterId` (on `IN_TRANSIT` pickups): Reassigns the destination shelter atomically and clears `alertMessage`.
+   - `IN_TRANSIT → DELIVERED`: Atomically marks the pickup `DELIVERED`, clears alert metadata, and decrements `Shelters` need (clamped at `0`).
+   - `rerouteShelterId` (on `IN_TRANSIT` pickups): Reassigns the destination shelter atomically and clears alert metadata.
 
 ---
 
@@ -102,6 +111,7 @@ All three tables use single-attribute string partition keys:
 | `GET /dashboard` | Returns `{ collectionPoints, shelters, pickups }` |
 | `POST /claims` | Atomically claims stock and creates a `CLAIMED` pickup (`409` on stock conflict) |
 | `PATCH /claims/{id}/status` | Transitions pickup `status` or reassigns via `rerouteShelterId` |
+| `POST /claims/{id}/reroute` | Atomically splits `IN_TRANSIT` surplus to another shelter |
 | `GET /collection-points` | Lists all collection points |
 | `POST /collection-points` | Creates a collection point |
 | `PATCH /collection-points/{pointId}` | Updates or restocks a collection point |
@@ -114,12 +124,13 @@ All responses include CORS headers (`Access-Control-Allow-Origin`, `Access-Contr
 
 ---
 
-## Frontend Views
+## Frontend Views & UX
 
-- **Volunteer View**: Displays collection point inventory cards with inline shelter/item/quantity controls, **Claim Pickup**, and a **Simulate Concurrent Claim** button (`Promise.allSettled` firing two simultaneous claims) to demonstrate atomic `409 Conflict` protection.
-- **Shelter View**: Displays shelter cards with urgency badges, inbound `IN_TRANSIT` counts, and immediate `-5` / `-1` / `+1` / `+5` controls to trigger mid-route updates.
-- **Live Logistics Log**: Displays all pickups with **Mark In Transit**, **Mark Delivered**, **Reroute**, and **Cancel** actions, plus a prominent amber warning banner beneath any pickup with an `alertMessage`.
-- **Cross-Tab Sync**: Uses `BroadcastChannel` (`blanket-run-sync`) so updates in one browser tab immediately refresh other open tabs.
+- **Top KPI Summary Bar**: Displays **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with tinted icon badges and a 1-second pulse highlight when stock drops or alerts appear.
+- **Volunteer View**: Collection point cards showing tinted `Blankets in Stock` and `Jackets in Stock` mini-cards with progress bars, inline shelter/item/quantity controls, and **Claim Pickup** (with `409 Conflict` banner and auto-refresh).
+- **Shelter View**: Urgency-highlighted shelter cards with `HIGH`/`MEDIUM`/`LOW` badges, inbound `IN_TRANSIT` counts, and immediate `-5` / `-1` / `+1` / `+5` adjustment buttons.
+- **Live Logistics Log**: Status-filterable pickup table with **Mark In Transit**, **Mark Delivered**, **Reroute**, **Cancel**, muted styling for completed/cancelled rows, amber warning banners on flagged `IN_TRANSIT` pickups, and an inline **Split & Reroute** bar (`Send <keep> here & reroute <surplus> to <Shelter>` with shelter override dropdown).
+- **Activity Feed & Cross-Tab Sync**: Timestamped Activity Feed sidebar logging claims, `409` conflicts, need drops, alerts, and splits, synchronized across open browser tabs via `BroadcastChannel` (`blanket-run-sync`).
 
 ---
 
@@ -185,7 +196,7 @@ npm run build
   ```powershell
   python backend/build_zips.py
   ```
-  Upload `backend/dist/blanket_run_api.zip` to a Python 3.12+ Lambda function with handler `lambda_function.lambda_handler` (recommended: `15s` timeout, `256 MB` memory, DynamoDB permissions on `CollectionPoints`, `Shelters`, and `Pickups`) behind an API Gateway HTTP API with `ANY /{proxy+}` and CORS enabled.
+  Upload `backend/dist/blanket_run_api.zip` to a Python 3.12+ Lambda function with handler `lambda_function.lambda_handler` (recommended: `15s` timeout, `256 MB` memory, DynamoDB permissions on `CollectionPoints`, `Shelters`, and `Pickups`) behind an API Gateway HTTP API with CORS enabled and routes `GET /dashboard`, `POST /claims`, `PATCH /claims/{id}/status`, `POST /claims/{id}/reroute`, and `PATCH /shelters/{id}/needs` (or `ANY /{proxy+}`).
 - **AWS SAM** (`CreateTables=false` by default to reuse existing DynamoDB tables):
   ```powershell
   sam build --template-file backend/template.yaml

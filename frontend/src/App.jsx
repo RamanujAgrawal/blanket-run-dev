@@ -371,7 +371,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <Navbar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -422,7 +422,7 @@ export default function App() {
           pickups={pickups}
         />
 
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-[minmax(0,1fr)_310px]">
           <div className="min-w-0">
             {activeTab === "volunteer" && (
               <VolunteerView
@@ -456,7 +456,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="xl:sticky xl:top-20">
+          <div className="flex flex-col">
             <ActivityFeed
               events={activityEvents}
               onClear={() => setActivityEvents([])}

@@ -3,7 +3,7 @@ import React from "react";
 const STYLES = {
   HIGH: "bg-red-600 text-white ring-red-700/30 shadow-sm",
   MEDIUM: "bg-amber-100 text-amber-900 ring-amber-600/30",
-  LOW: "bg-stone-100 text-stone-600 ring-stone-500/20",
+  LOW: "bg-slate-100 text-slate-600 ring-slate-500/20",
 };
 
 export function UrgencyBadge({ urgency }) {

@@ -2,10 +2,10 @@ import React from "react";
 import { AlertTriangle } from "lucide-react";
 
 const STATUS_STYLES = {
-  CLAIMED: "bg-sky-100 text-sky-800 ring-sky-600/25",
-  IN_TRANSIT: "bg-indigo-100 text-indigo-800 ring-indigo-600/25",
+  CLAIMED: "bg-blue-50 text-blue-700 ring-blue-600/20",
+  IN_TRANSIT: "bg-indigo-50 text-indigo-700 ring-indigo-600/25",
   DELIVERED: "bg-emerald-50 text-emerald-700/80 ring-emerald-600/15",
-  CANCELLED: "bg-stone-100 text-stone-500 ring-stone-400/20",
+  CANCELLED: "bg-slate-100 text-slate-500 ring-slate-400/20",
 };
 
 const LABELS = {

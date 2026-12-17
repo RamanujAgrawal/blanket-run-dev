@@ -47,12 +47,12 @@ export function RerouteModal({ pickup, shelters, onClose, onSubmit }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-stone-900">Reroute Active Pickup</h2>
-            <p className="mt-0.5 text-sm text-stone-500">
+            <h2 className="text-lg font-semibold text-slate-900">Reroute Active Pickup</h2>
+            <p className="mt-0.5 text-sm text-slate-500">
               Reassign {pickup.volunteerName}&apos;s in-transit load ({pickup.quantity}{" "}
               {pickup.itemType}).
             </p>
@@ -60,7 +60,7 @@ export function RerouteModal({ pickup, shelters, onClose, onSubmit }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X className="h-5 w-5" />
           </button>
@@ -108,14 +108,14 @@ export function RerouteModal({ pickup, shelters, onClose, onSubmit }) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || candidateShelters.length === 0}
-              className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white shadow-[0_2px_0_0_#1e3a8a] transition-all hover:bg-blue-800 active:translate-y-[1px] active:shadow-none disabled:opacity-50"
             >
               {submitting ? "Rerouting..." : "Confirm Reroute"}
             </button>

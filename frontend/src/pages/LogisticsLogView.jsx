@@ -88,7 +88,7 @@ function SplitRerouteBar({
     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/80 pt-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-900">
-          <Split className="h-3.5 w-3.5" />
+          <Split className="h-3.5 w-3.5 text-amber-600" />
           Split &amp; Reroute
         </span>
         <select
@@ -96,7 +96,7 @@ function SplitRerouteBar({
           value={targetShelterId}
           disabled={isBusy}
           onChange={(e) => setTargetShelterId(e.target.value)}
-          className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-900 focus:border-stone-900 focus:outline-none"
+          className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none"
         >
           {candidateShelters.map((shelter) => (
             <option key={shelter.shelterId} value={shelter.shelterId}>
@@ -116,7 +116,7 @@ function SplitRerouteBar({
             targetShelterId,
           })
         }
-        className="inline-flex items-center gap-1.5 rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-stone-800 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white shadow-[0_2px_0_0_#1e3a8a] transition-all hover:bg-blue-800 active:translate-y-[1px] active:shadow-none disabled:opacity-50"
       >
         {defaultKeep > 0
           ? `Send ${defaultKeep} here & reroute ${surplus} to ${targetName}`
@@ -172,22 +172,22 @@ export function LogisticsLogView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-stone-900">Live Logistics Log</h2>
-          <p className="text-sm text-stone-500">
+          <h2 className="text-lg font-semibold text-slate-900">Live Logistics Log</h2>
+          <p className="text-sm text-slate-500">
             Real-time pickup ledger across collection hubs and shelters.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1 rounded-lg border border-stone-200 bg-white p-1">
+        <div className="flex flex-wrap gap-1 rounded-full border border-slate-200 bg-slate-100/90 p-1">
           {STATUS_FILTERS.map((filter) => (
             <button
               key={filter.id}
               type="button"
               onClick={() => setStatusFilter(filter.id)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-all ${
                 statusFilter === filter.id
-                  ? "bg-stone-900 text-white"
-                  : "text-stone-600 hover:bg-stone-100"
+                  ? "bg-slate-900 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               {filter.label}
@@ -197,15 +197,15 @@ export function LogisticsLogView({
       </div>
 
       {visiblePickups.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-stone-500">
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           No pickups logged yet. Claim inventory from Volunteer View to create a run.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:shadow-md">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-stone-200 text-sm">
-              <thead className="bg-stone-50">
-                <tr className="text-left text-xs font-medium uppercase tracking-wider text-stone-500">
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50">
+                <tr className="text-left text-xs font-medium uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3">Volunteer</th>
                   <th className="px-4 py-3">Route</th>
                   <th className="px-4 py-3">Items</th>
@@ -213,7 +213,7 @@ export function LogisticsLogView({
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-slate-100">
                 {visiblePickups.map((pickup) => {
                   const isBusy = busyPickupId === pickup.pickupId;
                   const hasAlert = Boolean(pickup.alertMessage);
@@ -226,7 +226,7 @@ export function LogisticsLogView({
                     : hasAlert
                       ? "bg-amber-50/50"
                       : isMuted
-                        ? "bg-stone-50/60 opacity-65"
+                        ? "bg-slate-50/60 opacity-65"
                         : "";
 
                   return (
@@ -234,28 +234,30 @@ export function LogisticsLogView({
                       <tr className={`transition-colors ${rowClasses}`}>
                         <td
                           className={`px-4 py-3.5 font-medium ${
-                            isMuted ? "text-stone-500" : "text-stone-900"
+                            isMuted ? "text-slate-500" : "text-slate-900"
                           }`}
                         >
                           {pickup.volunteerName}
                         </td>
                         <td
                           className={`px-4 py-3.5 ${
-                            isMuted ? "text-stone-500" : "text-stone-700"
+                            isMuted ? "text-slate-500" : "text-slate-700"
                           }`}
                         >
                           <span className="inline-flex flex-wrap items-center gap-1.5">
                             <span>{pointMap[pickup.pointId]?.name || pickup.pointId}</span>
-                            <ArrowRight className="h-3.5 w-3.5 text-stone-400" />
+                            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                             <span>{shelterMap[pickup.shelterId]?.name || pickup.shelterId}</span>
                           </span>
                           {pickup.note && (
-                            <p className="mt-0.5 text-xs text-indigo-700">{pickup.note}</p>
+                            <p className="mt-0.5 text-xs font-medium text-blue-700">
+                              {pickup.note}
+                            </p>
                           )}
                         </td>
                         <td
                           className={`px-4 py-3.5 tabular-nums ${
-                            isMuted ? "text-stone-500" : "text-stone-700"
+                            isMuted ? "text-slate-500" : "text-slate-700"
                           }`}
                         >
                           {pickup.quantity} {pickup.itemType}
@@ -272,7 +274,7 @@ export function LogisticsLogView({
                                 onClick={() =>
                                   onUpdateStatus(pickup.pickupId, "IN_TRANSIT")
                                 }
-                                className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                                className="rounded-md bg-blue-700 px-2.5 py-1 text-xs font-medium text-white shadow-[0_2px_0_0_#1e3a8a] transition-all hover:bg-blue-800 active:translate-y-[1px] active:shadow-none disabled:opacity-50"
                               >
                                 Mark In Transit
                               </button>
@@ -285,7 +287,7 @@ export function LogisticsLogView({
                                   onClick={() =>
                                     onUpdateStatus(pickup.pickupId, "DELIVERED")
                                   }
-                                  className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                                  className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
                                 >
                                   Mark Delivered
                                 </button>
@@ -293,7 +295,7 @@ export function LogisticsLogView({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => onReroutePickup(pickup)}
-                                  className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                                 >
                                   Reroute
                                 </button>
@@ -307,7 +309,7 @@ export function LogisticsLogView({
                                 onClick={() =>
                                   onUpdateStatus(pickup.pickupId, "CANCELLED")
                                 }
-                                className="rounded-md border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                               >
                                 Cancel
                               </button>
@@ -317,17 +319,17 @@ export function LogisticsLogView({
                       </tr>
 
                       {hasAlert && (
-                        <tr className={isFlashing ? "animate-flash-alert bg-amber-100" : "bg-amber-50"}>
+                        <tr className={isFlashing ? "animate-flash-alert bg-amber-100" : "bg-amber-50/90"}>
                           <td colSpan={5} className="px-4 py-2.5">
                             <div
                               className={`rounded-lg border px-3 py-2.5 text-xs text-amber-950 ${
                                 isFlashing
                                   ? "animate-flash-alert border-red-400 bg-amber-100"
-                                  : "border-amber-300 bg-amber-100/80"
+                                  : "border-amber-300 bg-amber-100/70"
                               }`}
                             >
                               <div className="flex items-start gap-2 font-medium">
-                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                                 <span>{pickup.alertMessage}</span>
                               </div>
 

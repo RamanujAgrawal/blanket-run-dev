@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { MapPin, Plus, Users } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { useValueFlash } from "../hooks/useValueFlash";
 
 function CollectionPointCard({
@@ -10,13 +10,12 @@ function CollectionPointCard({
   flashBlankets,
   flashJackets,
   onClaim,
-  onSimulateConcurrent,
 }) {
   const [volunteerName, setVolunteerName] = useState("Volunteer 1");
   const [shelterId, setShelterId] = useState(shelters[0]?.shelterId || "");
   const [itemType, setItemType] = useState("blankets");
   const [quantity, setQuantity] = useState("10");
-  const [busyAction, setBusyAction] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!shelterId && shelters.length > 0) {
@@ -41,7 +40,7 @@ function CollectionPointCard({
   async function handleClaimSubmit(e) {
     e.preventDefault();
     if (!shelterId || !volunteerName.trim()) return;
-    setBusyAction("claim");
+    setSubmitting(true);
     try {
       await onClaim({
         volunteerName: volunteerName.trim(),
@@ -51,24 +50,7 @@ function CollectionPointCard({
         quantity: parsedQty,
       });
     } finally {
-      setBusyAction(null);
-    }
-  }
-
-  async function handleConcurrentClick() {
-    if (!shelterId) return;
-    setBusyAction("concurrent");
-    try {
-      await onSimulateConcurrent({
-        pointId: point.pointId,
-        shelterId,
-        itemType,
-        quantity: parsedQty,
-        volunteerA: volunteerName.trim() || "Volunteer A",
-        volunteerB: "Volunteer B",
-      });
-    } finally {
-      setBusyAction(null);
+      setSubmitting(false);
     }
   }
 
@@ -208,26 +190,13 @@ function CollectionPointCard({
             {itemType}
           </p>
 
-          <div className="flex flex-col gap-2 pt-1">
+          <div className="pt-1">
             <button
               type="submit"
-              disabled={busyAction !== null || shelters.length === 0}
+              disabled={submitting || shelters.length === 0}
               className="w-full rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-medium text-white shadow-[0_2px_0_0_#1e3a8a] transition-all hover:bg-blue-800 active:translate-y-[1px] active:shadow-none disabled:opacity-50"
             >
-              {busyAction === "claim" ? "Claiming..." : "Claim Pickup"}
-            </button>
-
-            <button
-              type="button"
-              disabled={busyAction !== null || shelters.length === 0}
-              onClick={handleConcurrentClick}
-              title="Sends two simultaneous claim requests for the same stock"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-            >
-              <Users className="h-3.5 w-3.5" />
-              {busyAction === "concurrent"
-                ? "Running Concurrent Claims..."
-                : "Simulate Concurrent Claim"}
+              {submitting ? "Claiming..." : "Claim Pickup"}
             </button>
           </div>
         </form>
@@ -240,7 +209,6 @@ export function VolunteerView({
   collectionPoints,
   shelters,
   onClaim,
-  onSimulateConcurrent,
   onCreatePoint,
 }) {
   const stockMap = useMemo(() => {
@@ -309,7 +277,6 @@ export function VolunteerView({
               flashBlankets={Boolean(flashingStock[`${point.pointId}:blankets`])}
               flashJackets={Boolean(flashingStock[`${point.pointId}:jackets`])}
               onClaim={onClaim}
-              onSimulateConcurrent={onSimulateConcurrent}
             />
           ))}
         </div>

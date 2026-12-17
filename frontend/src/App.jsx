@@ -97,14 +97,6 @@ export default function App() {
     };
   }, [loadAll]);
 
-  function notifyOtherTabs() {
-    try {
-      syncChannelRef.current?.postMessage({ updatedAt: Date.now() });
-    } catch {
-      // Ignore if channel is closed.
-    }
-  }
-
   const alertCount = pickups.filter(
     (p) => p.status === "IN_TRANSIT" && Boolean(p.alertMessage)
   ).length;
@@ -140,82 +132,6 @@ export default function App() {
         setErrorBanner(err?.message || "Failed to claim pickup.");
       }
     }
-  }
-
-  async function handleSimulateConcurrent({
-    pointId,
-    shelterId,
-    itemType,
-    quantity,
-    volunteerA,
-    volunteerB,
-  }) {
-    setErrorBanner(null);
-    setNoticeBanner(null);
-
-    const results = await Promise.allSettled([
-      api.createPickup({
-        volunteerName: volunteerA,
-        pointId,
-        shelterId,
-        itemType,
-        quantity,
-      }),
-      api.createPickup({
-        volunteerName: volunteerB,
-        pointId,
-        shelterId,
-        itemType,
-        quantity,
-      }),
-    ]);
-
-    const entries = [];
-    const volunteers = [volunteerA, volunteerB];
-    results.forEach((result, idx) => {
-      const name = volunteers[idx];
-      if (result.status === "fulfilled") {
-        entries.push(
-          makeActivityEntry(`${name} claimed ${quantity} ${itemType}`, "success")
-        );
-      } else if (result.reason?.status === 409) {
-        entries.push(
-          makeActivityEntry(`Conflict (409) blocked ${name}`, "conflict")
-        );
-      }
-    });
-
-    const succeeded = results.filter((r) => r.status === "fulfilled").length;
-    const conflicts = results.filter(
-      (r) => r.status === "rejected" && r.reason?.status === 409
-    ).length;
-
-    if (succeeded === 1 && conflicts === 1) {
-      setNoticeBanner(
-        `Concurrent claim test: 1 claim succeeded (${volunteerA}/${volunteerB}); the competing claim returned 409 Conflict.`
-      );
-      setErrorBanner(
-        "409 Conflict caught on the second simultaneous request — another volunteer claimed the stock first. Live data refreshed."
-      );
-    } else if (conflicts === 2) {
-      setErrorBanner(
-        "409 Conflict: insufficient stock remained for either concurrent claim. Live data refreshed."
-      );
-    } else if (succeeded === 2) {
-      setNoticeBanner(
-        "Both concurrent claims succeeded because sufficient stock remained for both loads."
-      );
-    } else {
-      const firstErr = results.find((r) => r.status === "rejected")?.reason;
-      setErrorBanner(firstErr?.message || "Concurrent claim request failed.");
-    }
-
-    if (entries.length > 0) {
-      pushActivity(entries.reverse());
-    } else {
-      notifyOtherTabs();
-    }
-    await loadAll();
   }
 
   async function handleAdjustNeed(shelterId, payload) {
@@ -429,7 +345,6 @@ export default function App() {
                 collectionPoints={collectionPoints}
                 shelters={shelters}
                 onClaim={handleClaim}
-                onSimulateConcurrent={handleSimulateConcurrent}
                 onCreatePoint={() => setPointFormOpen(true)}
               />
             )}

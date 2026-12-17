@@ -7,3 +7,35 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@keyframes flash-drop {
+  0% {
+    background-color: rgba(254, 226, 226, 0.95);
+    border-color: rgb(239, 68, 68);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes flash-alert {
+  0% {
+    background-color: rgba(254, 243, 199, 0.95);
+    border-color: rgb(245, 158, 11);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+
+.animate-flash-drop {
+  animation: flash-drop 1s ease-out 1;
+}
+
+.animate-flash-alert {
+  animation: flash-alert 1s ease-out 1;
+}

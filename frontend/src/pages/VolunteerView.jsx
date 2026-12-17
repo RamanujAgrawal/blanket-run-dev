@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MapPin, Plus, Users } from "lucide-react";
+import { useValueFlash } from "../hooks/useValueFlash";
 
 function CollectionPointCard({
   point,
   shelters,
+  flashBlankets,
+  flashJackets,
   onClaim,
   onSimulateConcurrent,
 }) {
@@ -30,6 +33,7 @@ function CollectionPointCard({
     itemType === "blankets"
       ? Number(point.blanketsAvailable || 0)
       : Number(point.jacketsAvailable || 0);
+  const cardFlashing = flashBlankets || flashJackets;
 
   async function handleClaimSubmit(e) {
     e.preventDefault();
@@ -66,7 +70,11 @@ function CollectionPointCard({
   }
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
+    <div
+      className={`flex flex-col justify-between rounded-xl border bg-white p-5 shadow-sm transition-colors ${
+        cardFlashing ? "animate-flash-drop border-red-400" : "border-stone-200"
+      }`}
+    >
       <div>
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -78,16 +86,36 @@ function CollectionPointCard({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-stone-50 p-3">
-          <div>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <div
+            className={`rounded-lg border p-3 transition-colors ${
+              flashBlankets
+                ? "animate-flash-drop border-red-400 bg-red-50"
+                : "border-transparent bg-stone-50"
+            }`}
+          >
             <span className="text-xs text-stone-500">Blankets in Stock</span>
-            <p className="text-2xl font-semibold tabular-nums text-stone-900">
+            <p
+              className={`text-2xl font-semibold tabular-nums ${
+                flashBlankets ? "text-red-700" : "text-stone-900"
+              }`}
+            >
               {point.blanketsAvailable}
             </p>
           </div>
-          <div>
+          <div
+            className={`rounded-lg border p-3 transition-colors ${
+              flashJackets
+                ? "animate-flash-drop border-red-400 bg-red-50"
+                : "border-transparent bg-stone-50"
+            }`}
+          >
             <span className="text-xs text-stone-500">Jackets in Stock</span>
-            <p className="text-2xl font-semibold tabular-nums text-stone-900">
+            <p
+              className={`text-2xl font-semibold tabular-nums ${
+                flashJackets ? "text-red-700" : "text-stone-900"
+              }`}
+            >
               {point.jacketsAvailable}
             </p>
           </div>
@@ -199,6 +227,18 @@ export function VolunteerView({
   onSimulateConcurrent,
   onCreatePoint,
 }) {
+  const stockMap = useMemo(() => {
+    const map = {};
+    for (const point of collectionPoints) {
+      map[`${point.pointId}:blankets`] = Number(point.blanketsAvailable || 0);
+      map[`${point.pointId}:jackets`] = Number(point.jacketsAvailable || 0);
+    }
+    return map;
+  }, [collectionPoints]);
+
+  const didDrop = useCallback((prev, next) => next < prev, []);
+  const flashingStock = useValueFlash(stockMap, didDrop, 1000);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -225,12 +265,14 @@ export function VolunteerView({
           No collection points available yet.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {collectionPoints.map((point) => (
             <CollectionPointCard
               key={point.pointId}
               point={point}
               shelters={shelters}
+              flashBlankets={Boolean(flashingStock[`${point.pointId}:blankets`])}
+              flashJackets={Boolean(flashingStock[`${point.pointId}:jackets`])}
               onClaim={onClaim}
               onSimulateConcurrent={onSimulateConcurrent}
             />

@@ -53,10 +53,11 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
             return shelters_handler(routed_event, context)
 
     if resource in ("pickups", "claims") and len(segments) <= 3:
-        if len(segments) == 1 or len(segments) == 2 or (len(segments) == 3 and segments[2] == "status"):
+        if len(segments) == 1 or len(segments) == 2 or (len(segments) == 3 and segments[2] in ("status", "reroute")):
             if len(segments) >= 2:
                 existing_params.setdefault("pickupId", segments[1])
                 routed_event["pathParameters"] = existing_params
+            routed_event["path"] = path
             return pickups_handler(routed_event, context)
 
     return error_response(404, f"Route '{path}' not found.", code="NOT_FOUND")

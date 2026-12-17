@@ -1,5 +1,6 @@
-import React from "react";
-import { AlertTriangle, Building2, PackageCheck, Truck } from "lucide-react";
+import React, { useCallback, useMemo } from "react";
+import { AlertTriangle, Layers, Shirt, Truck } from "lucide-react";
+import { useValueFlash } from "../hooks/useValueFlash";
 
 export function StatsBar({ collectionPoints, shelters, pickups }) {
   const blanketsAvailable = collectionPoints.reduce(
@@ -18,64 +19,95 @@ export function StatsBar({ collectionPoints, shelters, pickups }) {
     (sum, s) => sum + Number(s.jacketsNeeded || 0),
     0
   );
-  const activePickups = pickups.filter(
-    (p) => p.status === "CLAIMED" || p.status === "IN_TRANSIT"
-  );
+
+  const claimedCount = pickups.filter((p) => p.status === "CLAIMED").length;
   const inTransitCount = pickups.filter((p) => p.status === "IN_TRANSIT").length;
-  const flaggedCount = pickups.filter(
+  const activeCount = claimedCount + inTransitCount;
+  const openAlerts = pickups.filter(
     (p) => p.status === "IN_TRANSIT" && Boolean(p.alertMessage)
   ).length;
 
+  const kpiValues = useMemo(
+    () => ({
+      blankets: blanketsAvailable,
+      jackets: jacketsAvailable,
+      active: activeCount,
+      alerts: openAlerts,
+    }),
+    [blanketsAvailable, jacketsAvailable, activeCount, openAlerts]
+  );
+
+  const shouldFlash = useCallback((prev, next, key) => {
+    if (key === "blankets" || key === "jackets") return next < prev;
+    if (key === "alerts") return next > prev;
+    return next !== prev;
+  }, []);
+
+  const flashing = useValueFlash(kpiValues, shouldFlash, 1000);
+
   const cards = [
     {
-      label: "Available at Hubs",
-      value: `${blanketsAvailable + jacketsAvailable}`,
-      detail: `${blanketsAvailable} blankets · ${jacketsAvailable} jackets`,
-      icon: PackageCheck,
-      tone: "text-stone-700",
+      key: "blankets",
+      label: "Total Blankets Available",
+      value: blanketsAvailable,
+      detail: `${blanketsNeeded} needed across ${shelters.length} shelters`,
+      icon: Layers,
+      tone: "text-stone-900",
+      flashClass: "animate-flash-drop",
     },
     {
-      label: "Open Shelter Need",
-      value: `${blanketsNeeded + jacketsNeeded}`,
-      detail: `${blanketsNeeded} blankets · ${jacketsNeeded} jackets`,
-      icon: Building2,
-      tone: "text-stone-700",
+      key: "jackets",
+      label: "Total Jackets Available",
+      value: jacketsAvailable,
+      detail: `${jacketsNeeded} needed across ${shelters.length} shelters`,
+      icon: Shirt,
+      tone: "text-stone-900",
+      flashClass: "animate-flash-drop",
     },
     {
-      label: "Active Volunteer Runs",
-      value: `${activePickups.length}`,
-      detail: `${inTransitCount} currently in transit`,
+      key: "active",
+      label: "Active Pickups",
+      value: activeCount,
+      detail: `${claimedCount} claimed · ${inTransitCount} in transit`,
       icon: Truck,
-      tone: "text-indigo-700",
+      tone: activeCount > 0 ? "text-indigo-700" : "text-stone-900",
+      flashClass: "animate-flash-alert",
     },
     {
-      label: "Reroute Warnings",
-      value: `${flaggedCount}`,
-      detail: flaggedCount > 0 ? "Mid-route shelter changes" : "All active routes clear",
+      key: "alerts",
+      label: "Open Alerts",
+      value: openAlerts,
+      detail: openAlerts > 0 ? "Mid-route reroute warnings" : "All routes clear",
       icon: AlertTriangle,
-      tone: flaggedCount > 0 ? "text-amber-700" : "text-emerald-700",
+      tone: openAlerts > 0 ? "text-red-700" : "text-emerald-700",
+      borderTone:
+        openAlerts > 0 ? "border-amber-300 bg-amber-50/50" : "border-stone-200 bg-white",
+      flashClass: "animate-flash-alert",
     },
   ];
 
   return (
-    <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {cards.map((card) => {
         const Icon = card.icon;
+        const isFlashing = Boolean(flashing[card.key]);
         return (
           <div
-            key={card.label}
-            className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
+            key={card.key}
+            className={`rounded-xl border px-4 py-3.5 shadow-sm transition-colors ${
+              card.borderTone || "border-stone-200 bg-white"
+            } ${isFlashing ? card.flashClass : ""}`}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-stone-500">
                 {card.label}
               </span>
-              <Icon className={`h-4 w-4 ${card.tone}`} />
+              <Icon className={`h-4 w-4 shrink-0 ${card.tone}`} />
             </div>
-            <p className={`mt-2 text-2xl font-semibold tabular-nums ${card.tone}`}>
+            <p className={`mt-1.5 text-2xl font-semibold tabular-nums ${card.tone}`}>
               {card.value}
             </p>
-            <p className="mt-1 text-xs text-stone-500">{card.detail}</p>
+            <p className="mt-0.5 text-xs text-stone-500">{card.detail}</p>
           </div>
         );
       })}

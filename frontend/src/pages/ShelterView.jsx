@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { MapPin, Minus, Plus } from "lucide-react";
 import { UrgencyBadge } from "../components/UrgencyBadge";
+import { useValueFlash } from "../hooks/useValueFlash";
 
 export function ShelterView({
   shelters,
@@ -9,6 +10,18 @@ export function ShelterView({
   onCreateShelter,
 }) {
   const [updatingKey, setUpdatingKey] = useState(null);
+
+  const needMap = useMemo(() => {
+    const map = {};
+    for (const shelter of shelters) {
+      map[`${shelter.shelterId}:blanketsNeeded`] = Number(shelter.blanketsNeeded || 0);
+      map[`${shelter.shelterId}:jacketsNeeded`] = Number(shelter.jacketsNeeded || 0);
+    }
+    return map;
+  }, [shelters]);
+
+  const didReduce = useCallback((prev, next) => next < prev, []);
+  const flashingNeeds = useValueFlash(needMap, didReduce, 1000);
 
   function getInboundCounts(shelterId) {
     return pickups
@@ -64,16 +77,29 @@ export function ShelterView({
           No shelters registered yet.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {shelters.map((shelter) => {
             const inbound = getInboundCounts(shelter.shelterId);
             const blanketsBusy = updatingKey === `${shelter.shelterId}:blanketsNeeded`;
             const jacketsBusy = updatingKey === `${shelter.shelterId}:jacketsNeeded`;
+            const flashBlankets = Boolean(
+              flashingNeeds[`${shelter.shelterId}:blanketsNeeded`]
+            );
+            const flashJackets = Boolean(
+              flashingNeeds[`${shelter.shelterId}:jacketsNeeded`]
+            );
+            const isHighUrgency = (shelter.urgency || "").toUpperCase() === "HIGH";
 
             return (
               <div
                 key={shelter.shelterId}
-                className="flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-5 shadow-sm"
+                className={`flex flex-col justify-between rounded-xl border bg-white p-5 shadow-sm transition-colors ${
+                  flashBlankets || flashJackets
+                    ? "animate-flash-alert border-amber-400"
+                    : isHighUrgency
+                      ? "border-red-300 ring-1 ring-red-200/70"
+                      : "border-stone-200"
+                }`}
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -88,7 +114,13 @@ export function ShelterView({
                   </p>
 
                   <div className="mt-4 space-y-3">
-                    <div className="flex items-center justify-between rounded-lg bg-stone-50 p-3">
+                    <div
+                      className={`flex items-center justify-between rounded-lg border p-3 transition-colors ${
+                        flashBlankets
+                          ? "animate-flash-alert border-amber-400 bg-amber-50"
+                          : "border-transparent bg-stone-50"
+                      }`}
+                    >
                       <div>
                         <span className="text-xs font-medium text-stone-600">
                           Blankets Needed
@@ -140,7 +172,13 @@ export function ShelterView({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-lg bg-stone-50 p-3">
+                    <div
+                      className={`flex items-center justify-between rounded-lg border p-3 transition-colors ${
+                        flashJackets
+                          ? "animate-flash-alert border-amber-400 bg-amber-50"
+                          : "border-transparent bg-stone-50"
+                      }`}
+                    >
                       <div>
                         <span className="text-xs font-medium text-stone-600">
                           Jackets Needed

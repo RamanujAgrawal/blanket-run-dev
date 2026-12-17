@@ -1,10 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
 
+const URGENCY_RANK = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+
 export function RerouteModal({ pickup, shelters, onClose, onSubmit }) {
-  const candidateShelters = shelters.filter(
-    (s) => s.shelterId !== pickup?.shelterId
-  );
+  const needField =
+    pickup?.itemType === "jackets" ? "jacketsNeeded" : "blanketsNeeded";
+  const candidateShelters = shelters
+    .filter((s) => s.shelterId !== pickup?.shelterId)
+    .sort((a, b) => {
+      const aHasNeed = Number(a[needField] || 0) > 0 ? 0 : 1;
+      const bHasNeed = Number(b[needField] || 0) > 0 ? 0 : 1;
+      if (aHasNeed !== bHasNeed) return aHasNeed - bHasNeed;
+      const urgDiff =
+        (URGENCY_RANK[(a.urgency || "").toUpperCase()] ?? 99) -
+        (URGENCY_RANK[(b.urgency || "").toUpperCase()] ?? 99);
+      if (urgDiff !== 0) return urgDiff;
+      return Number(b[needField] || 0) - Number(a[needField] || 0);
+    });
   const [targetShelterId, setTargetShelterId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);

@@ -205,7 +205,10 @@ def _reroute_pickup(pickup: dict[str, Any], new_shelter_id: str) -> dict[str, An
                         "TableName": pickups_table_name,
                         "Key": serialize_map({"pickupId": pickup_id}),
                         "ConditionExpression": "#status = :in_transit",
-                        "UpdateExpression": "SET shelterId = :new_sid, alertMessage = :empty, updatedAt = :now",
+                        "UpdateExpression": (
+                            "SET shelterId = :new_sid, alertMessage = :empty, updatedAt = :now "
+                            "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+                        ),
                         "ExpressionAttributeNames": {"#status": "status"},
                         "ExpressionAttributeValues": serialize_map(
                             {
@@ -276,7 +279,10 @@ def _cancel_pickup(pickup: dict[str, Any]) -> dict[str, Any]:
                         "TableName": pickups_table_name,
                         "Key": serialize_map({"pickupId": pickup_id}),
                         "ConditionExpression": "#status IN (:claimed, :in_transit)",
-                        "UpdateExpression": "SET #status = :cancelled, alertMessage = :empty, updatedAt = :now",
+                        "UpdateExpression": (
+                            "SET #status = :cancelled, alertMessage = :empty, updatedAt = :now "
+                            "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+                        ),
                         "ExpressionAttributeNames": {"#status": "status"},
                         "ExpressionAttributeValues": serialize_map(
                             {
@@ -341,7 +347,10 @@ def _deliver_pickup(pickup: dict[str, Any]) -> dict[str, Any]:
                             "TableName": pickups_table_name,
                             "Key": serialize_map({"pickupId": pickup_id}),
                             "ConditionExpression": "#status = :in_transit",
-                            "UpdateExpression": "SET #status = :delivered, alertMessage = :empty, updatedAt = :now",
+                            "UpdateExpression": (
+                                "SET #status = :delivered, alertMessage = :empty, updatedAt = :now "
+                                "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+                            ),
                             "ExpressionAttributeNames": {"#status": "status"},
                             "ExpressionAttributeValues": serialize_map(
                                 {
@@ -432,6 +441,128 @@ def _update_pickup(event: dict[str, Any], pickup_id: str) -> dict[str, Any]:
     raise BadRequestError(f"Unsupported status transition '{raw_status}'.")
 
 
+def _split_and_reroute_pickup(event: dict[str, Any], pickup_id: str) -> dict[str, Any]:
+    """Atomically split an IN_TRANSIT pickup, keeping keepQuantity and rerouting surplus."""
+    body = parse_json_body(event)
+    if "keepQuantity" not in body:
+        raise BadRequestError("'keepQuantity' is required.")
+    keep_quantity = parse_int_field(body["keepQuantity"], "keepQuantity", minimum=0)
+    target_shelter_id = require_non_empty_str(body, "targetShelterId")
+
+    pickups_table_name = get_pickups_table_name()
+    shelters_table_name = get_shelters_table_name()
+    pickups_table = get_table(pickups_table_name)
+
+    pickup = pickups_table.get_item(Key={"pickupId": pickup_id}).get("Item")
+    if not pickup:
+        return error_response(404, f"Pickup '{pickup_id}' not found.", code="NOT_FOUND")
+    if pickup.get("status") != "IN_TRANSIT":
+        return error_response(
+            409,
+            "Only IN_TRANSIT pickups can be split and rerouted.",
+            code="INVALID_STATUS_TRANSITION",
+        )
+
+    current_qty = int(pickup.get("quantity", 0))
+    if keep_quantity >= current_qty:
+        raise BadRequestError(
+            f"'keepQuantity' ({keep_quantity}) must be less than current quantity ({current_qty})."
+        )
+    if target_shelter_id == pickup.get("shelterId"):
+        raise BadRequestError("'targetShelterId' must differ from the current shelterId.")
+
+    target_shelter = get_table(shelters_table_name).get_item(
+        Key={"shelterId": target_shelter_id}
+    ).get("Item")
+    if not target_shelter:
+        return error_response(
+            404, f"Target shelter '{target_shelter_id}' not found.", code="NOT_FOUND"
+        )
+
+    surplus = current_qty - keep_quantity
+    now = utc_now_iso()
+    new_pickup = {
+        "pickupId": str(uuid.uuid4()),
+        "volunteerName": pickup["volunteerName"],
+        "pointId": pickup["pointId"],
+        "shelterId": target_shelter_id,
+        "itemType": pickup["itemType"],
+        "quantity": surplus,
+        "status": "IN_TRANSIT",
+        "alertMessage": "",
+        "note": f"Rerouted surplus of {surplus}",
+        "updatedAt": now,
+    }
+
+    if keep_quantity == 0:
+        orig_update_expr = (
+            "SET #status = :cancelled, quantity = :keep_qty, alertMessage = :empty, "
+            "note = :orig_note, updatedAt = :now "
+            "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+        )
+        orig_expr_values: dict[str, Any] = {
+            ":in_transit": "IN_TRANSIT",
+            ":expected_qty": current_qty,
+            ":cancelled": "CANCELLED",
+            ":keep_qty": 0,
+            ":empty": "",
+            ":orig_note": f"Surplus of {surplus} rerouted to {target_shelter.get('name', target_shelter_id)}",
+            ":now": now,
+        }
+    else:
+        orig_update_expr = (
+            "SET quantity = :keep_qty, alertMessage = :empty, updatedAt = :now "
+            "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+        )
+        orig_expr_values = {
+            ":in_transit": "IN_TRANSIT",
+            ":expected_qty": current_qty,
+            ":keep_qty": keep_quantity,
+            ":empty": "",
+            ":now": now,
+        }
+
+    client = get_dynamodb_client()
+    try:
+        client.transact_write_items(
+            TransactItems=[
+                {
+                    "ConditionCheck": {
+                        "TableName": shelters_table_name,
+                        "Key": serialize_map({"shelterId": target_shelter_id}),
+                        "ConditionExpression": "attribute_exists(shelterId)",
+                    }
+                },
+                {
+                    "Update": {
+                        "TableName": pickups_table_name,
+                        "Key": serialize_map({"pickupId": pickup_id}),
+                        "ConditionExpression": "#status = :in_transit AND quantity = :expected_qty",
+                        "UpdateExpression": orig_update_expr,
+                        "ExpressionAttributeNames": {"#status": "status"},
+                        "ExpressionAttributeValues": serialize_map(orig_expr_values),
+                    }
+                },
+                {
+                    "Put": {
+                        "TableName": pickups_table_name,
+                        "Item": serialize_map(new_pickup),
+                        "ConditionExpression": "attribute_not_exists(pickupId)",
+                    }
+                },
+            ]
+        )
+    except client.exceptions.TransactionCanceledException:
+        return error_response(
+            409,
+            "Could not split and reroute pickup due to a concurrent update.",
+            code="REROUTE_CONFLICT",
+        )
+
+    updated_original = pickups_table.get_item(Key={"pickupId": pickup_id}).get("Item")
+    return response(200, {"pickup": updated_original, "reroutedPickup": new_pickup})
+
+
 def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     """Entrypoint for API Gateway requests targeting /pickups and /claims."""
     method = get_http_method(event)
@@ -440,8 +571,11 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
 
     try:
         pickup_id = get_path_param(event, "pickupId") or get_path_param(event, "id")
+        raw_path = (event.get("rawPath") or event.get("path") or "").rstrip("/")
         if method == "GET" and not pickup_id:
             return _list_pickups(event)
+        if method == "POST" and pickup_id and raw_path.endswith("/reroute"):
+            return _split_and_reroute_pickup(event, pickup_id)
         if method == "POST" and not pickup_id:
             return _create_pickup(event)
         if method == "PATCH" and pickup_id:

@@ -1,10 +1,11 @@
 import React from "react";
+import { AlertTriangle } from "lucide-react";
 
 const STATUS_STYLES = {
-  CLAIMED: "bg-sky-50 text-sky-700 ring-sky-600/20",
-  IN_TRANSIT: "bg-indigo-50 text-indigo-700 ring-indigo-600/20",
-  DELIVERED: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-  CANCELLED: "bg-stone-100 text-stone-600 ring-stone-500/20",
+  CLAIMED: "bg-sky-100 text-sky-800 ring-sky-600/25",
+  IN_TRANSIT: "bg-indigo-100 text-indigo-800 ring-indigo-600/25",
+  DELIVERED: "bg-emerald-50 text-emerald-700/80 ring-emerald-600/15",
+  CANCELLED: "bg-stone-100 text-stone-500 ring-stone-400/20",
 };
 
 const LABELS = {
@@ -14,11 +15,21 @@ const LABELS = {
   CANCELLED: "Cancelled",
 };
 
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, hasAlert = false }) {
   const code = (status || "CLAIMED").toUpperCase();
+
+  if (code === "IN_TRANSIT" && hasAlert) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-white ring-1 ring-inset ring-red-600/40 shadow-sm">
+        <AlertTriangle className="h-3 w-3 shrink-0" />
+        In Transit · Reroute Alert
+      </span>
+    );
+  }
+
   return (
     <span
-      className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
         STATUS_STYLES[code] || STATUS_STYLES.CLAIMED
       }`}
     >

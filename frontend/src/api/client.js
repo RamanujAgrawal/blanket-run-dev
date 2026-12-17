@@ -89,4 +89,9 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  rerouteSurplus: (pickupId, payload) =>
+    request(`/claims/${encodeURIComponent(pickupId)}/reroute`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

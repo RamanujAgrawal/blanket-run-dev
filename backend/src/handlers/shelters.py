@@ -84,6 +84,35 @@ def _create_shelter(event: dict[str, Any]) -> dict[str, Any]:
     return response(201, {"shelter": item})
 
 
+def _find_suggested_reroute(excluded_shelter_id: str, item_type: str) -> dict[str, Any] | None:
+    """Find the highest-priority alternative shelter that still needs `item_type`."""
+    needed_field = "blanketsNeeded" if item_type == "blankets" else "jacketsNeeded"
+    shelters = scan_all(get_table(get_shelters_table_name()))
+    candidates = [
+        shelter
+        for shelter in shelters
+        if shelter.get("shelterId") != excluded_shelter_id
+        and int(shelter.get(needed_field, 0)) > 0
+    ]
+    if not candidates:
+        return None
+
+    candidates.sort(
+        key=lambda shelter: (
+            URGENCY_RANK.get(str(shelter.get("urgency", "")).upper(), 99),
+            -int(shelter.get(needed_field, 0)),
+            str(shelter.get("name", "")).lower(),
+        )
+    )
+    best = candidates[0]
+    return {
+        "shelterId": best["shelterId"],
+        "name": str(best.get("name", best["shelterId"])),
+        "needed": int(best.get(needed_field, 0)),
+        "urgency": str(best.get("urgency", "MEDIUM")).upper(),
+    }
+
+
 def _reconcile_in_transit_pickups(
     shelter_id: str,
     shelter_name: str,
@@ -107,27 +136,83 @@ def _reconcile_in_transit_pickups(
     if not active_pickups:
         return []
 
+    active_pickups.sort(key=lambda item: str(item.get("updatedAt", "")))
     total_in_transit = sum(int(p.get("quantity", 0)) for p in active_pickups)
     flagged: list[dict[str, Any]] = []
 
     if total_in_transit > new_need:
+        suggestion = _find_suggested_reroute(shelter_id, item_type)
+        if suggestion:
+            reroute_hint = (
+                f"Suggested reroute: {suggestion['name']} still needs "
+                f"{suggestion['needed']} {item_type}."
+            )
+        else:
+            reroute_hint = (
+                f"No other shelter currently needs {item_type}; "
+                "consider cancelling to return stock."
+            )
+
         warning = (
             f"REROUTE WARNING: {shelter_name} updated {item_type} needed to {new_need} "
             f"(from {old_need}), while {total_in_transit} {item_type} are currently in transit. "
-            "Reroute to another shelter or cancel to return stock."
+            f"{reroute_hint}"
         )
+        remaining_need = new_need
         for pickup in active_pickups:
+            qty = int(pickup.get("quantity", 0))
+            keep_qty = min(qty, remaining_need)
+            surplus_qty = qty - keep_qty
+            remaining_need = max(0, remaining_need - keep_qty)
+
+            if surplus_qty <= 0:
+                if pickup.get("alertMessage") or pickup.get("surplusQuantity") is not None:
+                    try:
+                        pickups_table.update_item(
+                            Key={"pickupId": pickup["pickupId"]},
+                            UpdateExpression=(
+                                "SET alertMessage = :empty, updatedAt = :now "
+                                "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+                            ),
+                            ConditionExpression="#status = :in_transit",
+                            ExpressionAttributeNames={"#status": "status"},
+                            ExpressionAttributeValues={
+                                ":empty": "",
+                                ":now": now,
+                                ":in_transit": "IN_TRANSIT",
+                            },
+                        )
+                    except client.exceptions.ConditionalCheckFailedException:
+                        continue
+                continue
+
+            expr_values: dict[str, Any] = {
+                ":msg": warning,
+                ":surplus": surplus_qty,
+                ":now": now,
+                ":in_transit": "IN_TRANSIT",
+            }
+            if suggestion:
+                expr_values[":sug_id"] = suggestion["shelterId"]
+                expr_values[":sug_name"] = suggestion["name"]
+                update_expr = (
+                    "SET alertMessage = :msg, surplusQuantity = :surplus, "
+                    "suggestedTargetShelterId = :sug_id, suggestedTargetShelterName = :sug_name, "
+                    "updatedAt = :now"
+                )
+            else:
+                update_expr = (
+                    "SET alertMessage = :msg, surplusQuantity = :surplus, updatedAt = :now "
+                    "REMOVE suggestedTargetShelterId, suggestedTargetShelterName"
+                )
+
             try:
                 updated = pickups_table.update_item(
                     Key={"pickupId": pickup["pickupId"]},
-                    UpdateExpression="SET alertMessage = :msg, updatedAt = :now",
+                    UpdateExpression=update_expr,
                     ConditionExpression="#status = :in_transit",
                     ExpressionAttributeNames={"#status": "status"},
-                    ExpressionAttributeValues={
-                        ":msg": warning,
-                        ":now": now,
-                        ":in_transit": "IN_TRANSIT",
-                    },
+                    ExpressionAttributeValues=expr_values,
                     ReturnValues="ALL_NEW",
                 )
                 flagged.append(updated["Attributes"])
@@ -137,12 +222,15 @@ def _reconcile_in_transit_pickups(
     elif total_in_transit <= new_need:
         # Clear stale reroute alerts if increased shelter demand now covers in-transit stock.
         for pickup in active_pickups:
-            if not pickup.get("alertMessage"):
+            if not pickup.get("alertMessage") and pickup.get("surplusQuantity") is None:
                 continue
             try:
                 pickups_table.update_item(
                     Key={"pickupId": pickup["pickupId"]},
-                    UpdateExpression="SET alertMessage = :empty, updatedAt = :now",
+                    UpdateExpression=(
+                        "SET alertMessage = :empty, updatedAt = :now "
+                        "REMOVE suggestedTargetShelterId, suggestedTargetShelterName, surplusQuantity"
+                    ),
                     ConditionExpression="#status = :in_transit",
                     ExpressionAttributeNames={"#status": "status"},
                     ExpressionAttributeValues={

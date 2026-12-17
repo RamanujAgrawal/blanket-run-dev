@@ -192,6 +192,11 @@ Resources:
           Properties:
             Path: /claims/{id}/status
             Method: patch
+        RerouteClaimSurplus:
+          Type: Api
+          Properties:
+            Path: /claims/{id}/reroute
+            Method: post
 
 Outputs:
   ApiUrl:

@@ -1,0 +1,203 @@
+import React, { useState } from "react";
+import { MapPin, Minus, Plus } from "lucide-react";
+import { UrgencyBadge } from "../components/UrgencyBadge";
+
+export function ShelterView({
+  shelters,
+  pickups,
+  onAdjustNeed,
+  onCreateShelter,
+}) {
+  const [updatingKey, setUpdatingKey] = useState(null);
+
+  function getInboundCounts(shelterId) {
+    return pickups
+      .filter((p) => p.shelterId === shelterId && p.status === "IN_TRANSIT")
+      .reduce(
+        (acc, p) => {
+          if (p.itemType === "blankets") acc.blankets += Number(p.quantity || 0);
+          if (p.itemType === "jackets") acc.jackets += Number(p.quantity || 0);
+          return acc;
+        },
+        { blankets: 0, jackets: 0 }
+      );
+  }
+
+  async function handleDelta(shelter, field, delta) {
+    const current = Number(shelter[field] || 0);
+    const nextValue = Math.max(0, current + delta);
+    if (nextValue === current) return;
+
+    const key = `${shelter.shelterId}:${field}`;
+    setUpdatingKey(key);
+    try {
+      await onAdjustNeed(shelter.shelterId, { [field]: nextValue });
+    } finally {
+      setUpdatingKey(null);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-stone-900">
+            Shelters — Live Requirements
+          </h2>
+          <p className="text-sm text-stone-500">
+            Adjust shelter blanket and jacket needs immediately. Reducing need below inbound
+            in-transit quantities flags affected pickups for rerouting.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onCreateShelter}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+        >
+          <Plus className="h-4 w-4" />
+          Add Shelter
+        </button>
+      </div>
+
+      {shelters.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-stone-500">
+          No shelters registered yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {shelters.map((shelter) => {
+            const inbound = getInboundCounts(shelter.shelterId);
+            const blanketsBusy = updatingKey === `${shelter.shelterId}:blanketsNeeded`;
+            const jacketsBusy = updatingKey === `${shelter.shelterId}:jacketsNeeded`;
+
+            return (
+              <div
+                key={shelter.shelterId}
+                className="flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-5 shadow-sm"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold text-stone-900">
+                      {shelter.name}
+                    </h3>
+                    <UrgencyBadge urgency={shelter.urgency} />
+                  </div>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-stone-500">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {shelter.location}
+                  </p>
+
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-center justify-between rounded-lg bg-stone-50 p-3">
+                      <div>
+                        <span className="text-xs font-medium text-stone-600">
+                          Blankets Needed
+                        </span>
+                        <p className="text-2xl font-semibold tabular-nums text-stone-900">
+                          {shelter.blanketsNeeded}
+                        </p>
+                        <p className="text-xs tabular-nums text-indigo-700">
+                          {inbound.blankets} inbound in transit
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={blanketsBusy || Number(shelter.blanketsNeeded) <= 0}
+                          onClick={() => handleDelta(shelter, "blanketsNeeded", -5)}
+                          className="inline-flex h-8 items-center justify-center rounded-lg border border-stone-300 bg-white px-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          title="Decrease blankets needed by 5"
+                        >
+                          -5
+                        </button>
+                        <button
+                          type="button"
+                          disabled={blanketsBusy || Number(shelter.blanketsNeeded) <= 0}
+                          onClick={() => handleDelta(shelter, "blanketsNeeded", -1)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          aria-label="Decrease blankets needed by 1"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={blanketsBusy}
+                          onClick={() => handleDelta(shelter, "blanketsNeeded", 1)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          aria-label="Increase blankets needed by 1"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={blanketsBusy}
+                          onClick={() => handleDelta(shelter, "blanketsNeeded", 5)}
+                          className="inline-flex h-8 items-center justify-center rounded-lg border border-stone-300 bg-white px-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          title="Increase blankets needed by 5"
+                        >
+                          +5
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-stone-50 p-3">
+                      <div>
+                        <span className="text-xs font-medium text-stone-600">
+                          Jackets Needed
+                        </span>
+                        <p className="text-2xl font-semibold tabular-nums text-stone-900">
+                          {shelter.jacketsNeeded}
+                        </p>
+                        <p className="text-xs tabular-nums text-indigo-700">
+                          {inbound.jackets} inbound in transit
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={jacketsBusy || Number(shelter.jacketsNeeded) <= 0}
+                          onClick={() => handleDelta(shelter, "jacketsNeeded", -5)}
+                          className="inline-flex h-8 items-center justify-center rounded-lg border border-stone-300 bg-white px-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          title="Decrease jackets needed by 5"
+                        >
+                          -5
+                        </button>
+                        <button
+                          type="button"
+                          disabled={jacketsBusy || Number(shelter.jacketsNeeded) <= 0}
+                          onClick={() => handleDelta(shelter, "jacketsNeeded", -1)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          aria-label="Decrease jackets needed by 1"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={jacketsBusy}
+                          onClick={() => handleDelta(shelter, "jacketsNeeded", 1)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          aria-label="Increase jackets needed by 1"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={jacketsBusy}
+                          onClick={() => handleDelta(shelter, "jacketsNeeded", 5)}
+                          className="inline-flex h-8 items-center justify-center rounded-lg border border-stone-300 bg-white px-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                          title="Increase jackets needed by 5"
+                        >
+                          +5
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

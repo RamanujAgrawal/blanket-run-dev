@@ -1,0 +1,199 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run - Serverless coordination backend for collection points, shelters, and volunteer pickups.
+
+Parameters:
+  CreateTables:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Set to 'true' to provision DynamoDB tables; keep 'false' when deploying against existing tables.
+  CollectionPointsTableName:
+    Type: String
+    Default: CollectionPoints
+  SheltersTableName:
+    Type: String
+    Default: Shelters
+  PickupsTableName:
+    Type: String
+    Default: Pickups
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+
+Conditions:
+  ShouldCreateTables: !Equals [!Ref CreateTables, 'true']
+
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: src/
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        COLLECTION_POINTS_TABLE: !Ref CollectionPointsTableName
+        SHELTERS_TABLE: !Ref SheltersTableName
+        PICKUPS_TABLE: !Ref PickupsTableName
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+  Api:
+    Cors:
+      AllowMethods: "'GET,POST,PATCH,OPTIONS'"
+      AllowHeaders: "'Content-Type,Authorization'"
+      AllowOrigin: !Sub "'${AllowedOrigin}'"
+
+Resources:
+  CollectionPointsTable:
+    Type: AWS::DynamoDB::Table
+    Condition: ShouldCreateTables
+    Properties:
+      TableName: !Ref CollectionPointsTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pointId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pointId
+          KeyType: HASH
+
+  SheltersTable:
+    Type: AWS::DynamoDB::Table
+    Condition: ShouldCreateTables
+    Properties:
+      TableName: !Ref SheltersTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: shelterId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: shelterId
+          KeyType: HASH
+
+  PickupsTable:
+    Type: AWS::DynamoDB::Table
+    Condition: ShouldCreateTables
+    Properties:
+      TableName: !Ref PickupsTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pickupId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pickupId
+          KeyType: HASH
+
+  DashboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.dashboard.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref CollectionPointsTableName
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTableName
+        - DynamoDBReadPolicy:
+            TableName: !Ref PickupsTableName
+      Events:
+        GetDashboard:
+          Type: Api
+          Properties:
+            Path: /dashboard
+            Method: get
+
+  CollectionPointsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.collection_points.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CollectionPointsTableName
+      Events:
+        ListCollectionPoints:
+          Type: Api
+          Properties:
+            Path: /collection-points
+            Method: get
+        CreateCollectionPoint:
+          Type: Api
+          Properties:
+            Path: /collection-points
+            Method: post
+        UpdateCollectionPoint:
+          Type: Api
+          Properties:
+            Path: /collection-points/{pointId}
+            Method: patch
+
+  SheltersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.shelters.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SheltersTableName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTableName
+      Events:
+        ListShelters:
+          Type: Api
+          Properties:
+            Path: /shelters
+            Method: get
+        CreateShelter:
+          Type: Api
+          Properties:
+            Path: /shelters
+            Method: post
+        UpdateShelter:
+          Type: Api
+          Properties:
+            Path: /shelters/{shelterId}
+            Method: patch
+        UpdateShelterNeeds:
+          Type: Api
+          Properties:
+            Path: /shelters/{id}/needs
+            Method: patch
+
+  PickupsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.pickups.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTableName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CollectionPointsTableName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SheltersTableName
+      Events:
+        ListPickups:
+          Type: Api
+          Properties:
+            Path: /pickups
+            Method: get
+        CreatePickup:
+          Type: Api
+          Properties:
+            Path: /pickups
+            Method: post
+        CreateClaim:
+          Type: Api
+          Properties:
+            Path: /claims
+            Method: post
+        UpdatePickup:
+          Type: Api
+          Properties:
+            Path: /pickups/{pickupId}
+            Method: patch
+        UpdateClaimStatus:
+          Type: Api
+          Properties:
+            Path: /claims/{id}/status
+            Method: patch
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL for Prod stage
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"

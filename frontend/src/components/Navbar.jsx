@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { AlertTriangle, Inbox, LogOut, RefreshCw, Truck } from "lucide-react";
+import { AlertTriangle, Inbox, KeyRound, LogOut, RefreshCw, Truck } from "lucide-react";
 
 const TABS = [
   { id: "volunteer", label: "Volunteer View" },
@@ -15,6 +15,7 @@ export function Navbar({
   alertCount,
   loading,
   onRefresh,
+  onOpenChangePassword,
   onLogout,
 }) {
   return (
@@ -102,6 +103,15 @@ export function Navbar({
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenChangePassword}
+            title="Change Password"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50"
+          >
+            <KeyRound className="h-4 w-4 text-slate-500" />
+            <span className="hidden md:inline">Change Password</span>
           </button>
           <button
             type="button"

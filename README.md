@@ -54,10 +54,11 @@ blanket-run-dev/
         ├── hooks/
         │   └── useValueFlash.js       # Tracks live stock drops and alert arrivals for 1s visual highlights
         ├── components/
-        │   ├── Navbar.jsx             # Sticky glassmorphic top bar with sliding pill tabs, Intake & Logout
+        │   ├── Navbar.jsx             # Sticky glassmorphic top bar with sliding pill tabs, Change Password & Logout
         │   ├── ProtectedRoute.jsx     # Guards /dashboard and redirects unauthenticated users to /login
         │   ├── StatsBar.jsx           # 4-card KPI bar (Blankets, Jackets, Active Pickups, Open Alerts)
         │   ├── ActivityFeed.jsx       # Timestamped vertical timeline sidebar
+        │   ├── ChangePasswordModal.jsx# Modal for signed-in admins to change their Cognito password
         │   ├── StatusBadge.jsx
         │   ├── UrgencyBadge.jsx
         │   ├── CollectionPointForm.jsx

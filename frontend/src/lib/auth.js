@@ -1,4 +1,5 @@
 import {
+  ChangePasswordCommand,
   CognitoIdentityProviderClient,
   ConfirmForgotPasswordCommand,
   ForgotPasswordCommand,
@@ -210,6 +211,44 @@ export async function confirmForgotPassword(email, code, newPassword) {
   );
 
   return { status: "PASSWORD_RESET" };
+}
+
+export async function changePassword(oldPassword, newPassword) {
+  if (typeof window === "undefined") {
+    throw new Error("Cannot change password outside the browser.");
+  }
+  const accessToken = window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  if (!accessToken) {
+    throw new Error("Session expired or missing access token. Please log out and sign in again.");
+  }
+
+  const { region } = getCognitoConfig();
+  const client = getClient(region);
+
+  try {
+    await client.send(
+      new ChangePasswordCommand({
+        AccessToken: accessToken,
+        PreviousPassword: oldPassword,
+        ProposedPassword: newPassword,
+      })
+    );
+    return { status: "PASSWORD_CHANGED" };
+  } catch (err) {
+    if (err?.name === "NotAuthorizedException") {
+      if (String(err?.message || "").toLowerCase().includes("expired")) {
+        throw new Error("Your access token has expired. Please log out and sign in again.");
+      }
+      throw new Error("Current password is incorrect.");
+    }
+    if (err?.name === "InvalidPasswordException") {
+      throw new Error("New password does not meet policy requirements.");
+    }
+    if (err?.name === "LimitExceededException") {
+      throw new Error("Too many password change attempts. Please wait a moment and try again.");
+    }
+    throw err;
+  }
 }
 
 export function signOut() {

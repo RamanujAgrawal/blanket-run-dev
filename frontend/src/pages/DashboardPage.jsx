@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { api } from "../api/client";
 import { signOut } from "../lib/auth";
 import { ActivityFeed } from "../components/ActivityFeed";
+import { ChangePasswordModal } from "../components/ChangePasswordModal";
 import { CollectionPointForm } from "../components/CollectionPointForm";
 import { Navbar } from "../components/Navbar";
 import { RerouteModal } from "../components/RerouteModal";
@@ -45,6 +46,7 @@ export function DashboardPage() {
 
   const [pointFormOpen, setPointFormOpen] = useState(false);
   const [shelterFormOpen, setShelterFormOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [rerouteTarget, setRerouteTarget] = useState(null);
 
   const syncChannelRef = useRef(null);
@@ -302,6 +304,7 @@ export function DashboardPage() {
         alertCount={alertCount}
         loading={loading}
         onRefresh={loadAll}
+        onOpenChangePassword={() => setChangePasswordOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -408,6 +411,11 @@ export function DashboardPage() {
         shelters={shelters}
         onClose={() => setRerouteTarget(null)}
         onSubmit={handleRerouteSubmit}
+      />
+
+      <ChangePasswordModal
+        isOpen={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
       />
     </div>
   );

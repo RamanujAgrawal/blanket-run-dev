@@ -2,7 +2,7 @@
 
 Real-time logistics coordination platform for routing donated blankets and jackets across community supply homes, volunteer drivers, and warming shelters with atomic inventory locking and mid-route rerouting.
 
-**Live Application**: [https://blanket-run-dev.amplify.app.com](https://blanket-run-dev.amplify.app.com)
+**Live Application**: [https://blanket-run-dev.amplify.app/](https://blanket-run-dev.amplify.app/)
 
 ---
 

@@ -10,25 +10,25 @@ Real-time logistics coordination platform for routing donated blankets and jacke
 
 | Route | View | Access | Purpose |
 |---|---|---|---|
-| `/` | Landing Page | Public | Split hero with isometric 3D city grid visual, feature overview, and navigation to `/dashboard` and `/intake` |
-| `/intake` | Community Intake Portal | Public | Open-access submission forms for reporting available donation stock and shelter needs (no login required) |
-| `/login` | Volunteer Admin Sign-In | Public | Split-screen Amazon Cognito login with `NEW_PASSWORD_REQUIRED` setup and 2-step Forgot Password recovery |
-| `/dashboard` | Dispatch Dashboard | Protected (Cognito JWT) | Live KPI strip, Volunteer View, Shelter View, Live Logistics Log, Activity Feed, and Change Password modal |
-| `*` | 404 Page Not Found | Public | Custom fallback route linking back to `/`, `/intake`, and `/login` |
+| `/` | Landing Page | Public | Split hero with isometric 3D city grid visual, feature overview, and navigation to `/#/dashboard` and `/#/intake` |
+| `/#/intake` | Community Intake Portal | Public | Open-access submission forms for reporting available donation stock and shelter needs (no login required) |
+| `/#/login` | Volunteer Admin Sign-In | Public | Split-screen Amazon Cognito login with `NEW_PASSWORD_REQUIRED` setup and 2-step Forgot Password recovery |
+| `/#/dashboard` | Dispatch Dashboard | Protected (Cognito JWT) | Live KPI strip, Volunteer View, Shelter View, Live Logistics Log, Activity Feed, and Change Password modal |
+| `*` | 404 Page Not Found | Public | Custom fallback route linking back to `/`, `/#/intake`, and `/#/login` |
 
-> **Demo Admin Credentials (for testing `/dashboard`)**
+> **Demo Admin Credentials (for testing `/#/dashboard`)**
 >
 > - **Email**: `demo@blanketrun.org`
 > - **Password**: `DemoPass@2026`
 >
-> `/intake` is completely public and requires no account or login.
+> `/#/intake` is completely public and requires no account or login.
 
 ---
 
 ## Key Features & Concurrency Highlights
 
-- **Public Community Intake Portal (`/intake`)**: Side-by-side cards for **Supply Home: Report Donations** (`POST /intake/supply`) and **Shelter Home: Request Needs** (`POST /intake/shelter`) with `HIGH` / `MEDIUM` / `LOW` urgency pills and instant confirmation banners.
-- **Authenticated Volunteer Dispatch Dashboard (`/dashboard`)**:
+- **Public Community Intake Portal (`/#/intake`)**: Side-by-side cards for **Supply Home: Report Donations** (`POST /intake/supply`) and **Shelter Home: Request Needs** (`POST /intake/shelter`) with `HIGH` / `MEDIUM` / `LOW` urgency pills and instant confirmation banners.
+- **Authenticated Volunteer Dispatch Dashboard (`/#/dashboard`)**:
   - **KPI Summary Strip**: Colored top-accented cards for **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with `tabular-nums` counters and 1-second update flash highlights.
   - **Volunteer View**: 3-column grid of collection point cards featuring live stock status dots (green stocked, amber `< 10`, red `0`), blue/teal progress bars, destination shelter dropdown, and a full-width **Claim Pickup** button.
   - **Shelter View**: Urgency-highlighted shelter cards with inbound `IN_TRANSIT` counts and immediate `-5` / `-1` / `+1` / `+5` need controls (`PATCH /shelters/{id}/needs`).
@@ -37,7 +37,7 @@ Real-time logistics coordination platform for routing donated blankets and jacke
 - **Mid-Route Rerouting & Split Surplus**: When a shelter drops its need below total inbound `IN_TRANSIT` quantity, affected pickups receive an amber `alertMessage` with an urgency-ranked destination suggestion (`suggestedTargetShelterId`, `suggestedTargetShelterName`, `surplusQuantity`). Coordinators can resolve alerts in one click via the **Split & Reroute** bar (`POST /claims/{id}/reroute`), atomically keeping needed items on the original run and creating a new `IN_TRANSIT` pickup for the surplus.
 - **Amazon Cognito Authentication Flows**:
   - Email + password sign-in (`USER_PASSWORD_AUTH` with `USER_AUTH` fallback) storing `idToken` (`blanketRunToken`) and `accessToken` (`blanketRunAccessToken`) in `localStorage`.
-  - First-time `NEW_PASSWORD_REQUIRED` permanent password challenge flow on `/login`.
+  - First-time `NEW_PASSWORD_REQUIRED` permanent password challenge flow on `/#/login`.
   - 2-step **Forgot Password** recovery (`ForgotPasswordCommand` + `ConfirmForgotPasswordCommand`).
   - In-dashboard **Change Password** modal (`ChangePasswordCommand`) accessible from the sticky header.
 
@@ -48,9 +48,9 @@ Real-time logistics coordination platform for routing donated blankets and jacke
 ```text
 +-----------------------------------------------------------------------+
 |  Browser (React 18 + Vite + Tailwind CSS + Framer Motion)             |
-|  Hosted on AWS Amplify (SPA Rewrite: /<*> -> /index.html 200)         |
-|   - Public routes: /, /intake, /login, *                              |
-|   - Protected route: /dashboard (ProtectedRoute + Bearer idToken)     |
+|  Hosted on AWS Amplify (HashRouter: /#/intake, /#/login, /#/dashboard)      |
+|   - Public routes: /, /#/intake, /#/login, *                            |
+|   - Protected route: /#/dashboard (ProtectedRoute + Bearer idToken)   |
 +-------------------+-----------------------------------+---------------+
                     |                                   |
         Auth SDK    |                                   | HTTPS REST/JSON
@@ -118,7 +118,7 @@ blanket-run-dev/
     ├── postcss.config.js              # PostCSS plugins
     ├── .env.example                   # Frontend environment variable template
     └── src/
-        ├── App.jsx                    # BrowserRouter & route definitions
+        ├── App.jsx                    # HashRouter & route definitions
         ├── main.jsx                   # React DOM root mount
         ├── index.css                  # Tailwind directives & flash keyframes
         ├── api/
@@ -129,7 +129,7 @@ blanket-run-dev/
         │   └── useValueFlash.js       # 1-second pulse tracker for live updates
         ├── components/
         │   ├── Navbar.jsx             # Sticky glass header & sliding pill tabs
-        │   ├── ProtectedRoute.jsx     # Redirects unauthenticated users to /login
+        │   ├── ProtectedRoute.jsx     # Redirects unauthenticated users to /#/login
         │   ├── StatsBar.jsx           # 4-card top KPI summary strip
         │   ├── ActivityFeed.jsx       # Vertical timeline event sidebar
         │   ├── ChangePasswordModal.jsx# In-dashboard Cognito password modal
@@ -140,9 +140,9 @@ blanket-run-dev/
         │   └── UrgencyBadge.jsx       # HIGH / MEDIUM / LOW urgency pill
         └── pages/
             ├── LandingPage.jsx        # Public / hero & isometric 3D visual
-            ├── IntakePage.jsx         # Public /intake community portal
-            ├── LoginPage.jsx          # /login Cognito sign-in & password reset
-            ├── DashboardPage.jsx      # Protected /dashboard state & sync host
+            ├── IntakePage.jsx         # Public /#/intake community portal
+            ├── LoginPage.jsx          # /#/login Cognito sign-in & password reset
+            ├── DashboardPage.jsx      # Protected /#/dashboard state & sync host
             ├── VolunteerView.jsx      # Hub inventory cards & atomic claims
             ├── ShelterView.jsx        # Shelter demand cards & +/- controls
             ├── LogisticsLogView.jsx   # Pickups table & Split & Reroute bar
@@ -253,10 +253,7 @@ VITE_COGNITO_CLIENT_ID=<your-app-client-id>
 
 - **App Root**: Set monorepo app root to `frontend/` (build command: `npm run build`, output directory: `dist`).
 - **Environment Variables**: Add `VITE_API_BASE_URL`, `VITE_COGNITO_REGION`, `VITE_COGNITO_USER_POOL_ID`, and `VITE_COGNITO_CLIENT_ID` in **Amplify Console → App settings → Environment variables**.
-- **SPA Rewrite Rule**: Under **Hosting → Rewrites and redirects**, add a rewrite rule so client-side routes (`/intake`, `/login`, `/dashboard`) resolve cleanly on refresh without a static 404:
-  - **Source address**: `/<*>`
-  - **Target address**: `/index.html`
-  - **Type**: `200 (Rewrite)`
+- **Hash Routing**: Client-side navigation uses `HashRouter` (`/#/intake`, `/#/login`, `/#/dashboard`), so hard-reloading any route on AWS Amplify loads `/index.html` cleanly without requiring server-side rewrite rules.
 
 ---
 

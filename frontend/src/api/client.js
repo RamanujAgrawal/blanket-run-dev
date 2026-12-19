@@ -28,8 +28,8 @@ async function request(path, options = {}) {
 
   if (auth && response.status === 401) {
     signOut();
-    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-      window.location.replace("/login");
+    if (typeof window !== "undefined" && window.location.hash !== "#/login") {
+      window.location.replace("/#/login");
     }
     throw new ApiError(401, "Session expired. Please sign in again.", "UNAUTHORIZED");
   }

@@ -1,5 +1,7 @@
 import {
   CognitoIdentityProviderClient,
+  ConfirmForgotPasswordCommand,
+  ForgotPasswordCommand,
   GlobalSignOutCommand,
   InitiateAuthCommand,
   RespondToAuthChallengeCommand,
@@ -49,101 +51,6 @@ function storeTokens(authResult) {
 export function getToken() {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(TOKEN_STORAGE_KEY);
-}
-
-export async function initiateEmailOtp(email) {
-  const { region, clientId } = getCognitoConfig();
-  const client = getClient(region);
-  const trimmedEmail = email.trim();
-
-  let resp = await client.send(
-    new InitiateAuthCommand({
-      AuthFlow: "USER_AUTH",
-      ClientId: clientId,
-      AuthParameters: {
-        USERNAME: trimmedEmail,
-        PREFERRED_CHALLENGE: "EMAIL_OTP",
-      },
-    })
-  );
-
-  if (resp.AuthenticationResult?.IdToken) {
-    const token = storeTokens(resp.AuthenticationResult);
-    return { status: "SUCCESS", token };
-  }
-
-  if (resp.ChallengeName === "SELECT_CHALLENGE") {
-    const available = resp.AvailableChallenges || [];
-    if (available.length > 0 && !available.includes("EMAIL_OTP")) {
-      throw new Error(
-        "Email OTP is not enabled for this Cognito account or app client."
-      );
-    }
-    resp = await client.send(
-      new RespondToAuthChallengeCommand({
-        ClientId: clientId,
-        ChallengeName: "SELECT_CHALLENGE",
-        Session: resp.Session,
-        ChallengeResponses: {
-          USERNAME: resp.ChallengeParameters?.USERNAME || trimmedEmail,
-          ANSWER: "EMAIL_OTP",
-        },
-      })
-    );
-  }
-
-  if (resp.ChallengeName === "EMAIL_OTP") {
-    return {
-      status: "EMAIL_OTP",
-      session: resp.Session,
-      username: resp.ChallengeParameters?.USERNAME || trimmedEmail,
-      destination:
-        resp.ChallengeParameters?.CODE_DELIVERY_DESTINATION || trimmedEmail,
-    };
-  }
-
-  throw new Error(
-    resp.ChallengeName
-      ? `Unsupported Cognito challenge: ${resp.ChallengeName}`
-      : "Unable to initiate Email OTP sign-in."
-  );
-}
-
-export async function confirmEmailOtp(session, username, code) {
-  const { region, clientId } = getCognitoConfig();
-  const client = getClient(region);
-
-  const resp = await client.send(
-    new RespondToAuthChallengeCommand({
-      ClientId: clientId,
-      ChallengeName: "EMAIL_OTP",
-      Session: session,
-      ChallengeResponses: {
-        USERNAME: username,
-        EMAIL_OTP_CODE: code.trim(),
-      },
-    })
-  );
-
-  if (resp.AuthenticationResult?.IdToken) {
-    const token = storeTokens(resp.AuthenticationResult);
-    return { status: "SUCCESS", token };
-  }
-
-  if (resp.ChallengeName === "EMAIL_OTP") {
-    return {
-      status: "EMAIL_OTP",
-      session: resp.Session,
-      username,
-      destination: resp.ChallengeParameters?.CODE_DELIVERY_DESTINATION || username,
-    };
-  }
-
-  throw new Error(
-    resp.ChallengeName
-      ? `Unexpected verification step: ${resp.ChallengeName}`
-      : "Verification did not complete. Please request a new code."
-  );
 }
 
 async function handlePasswordChallengeResponse(client, clientId, resp, email, password) {
@@ -205,12 +112,11 @@ export async function signIn(email, password) {
   try {
     const resp = await client.send(
       new InitiateAuthCommand({
-        AuthFlow: "USER_AUTH",
+        AuthFlow: "USER_PASSWORD_AUTH",
         ClientId: clientId,
         AuthParameters: {
           USERNAME: trimmedEmail,
           PASSWORD: password,
-          PREFERRED_CHALLENGE: "PASSWORD",
         },
       })
     );
@@ -225,11 +131,12 @@ export async function signIn(email, password) {
     if (err?.name === "InvalidParameterException") {
       const fallbackResp = await client.send(
         new InitiateAuthCommand({
-          AuthFlow: "USER_PASSWORD_AUTH",
+          AuthFlow: "USER_AUTH",
           ClientId: clientId,
           AuthParameters: {
             USERNAME: trimmedEmail,
             PASSWORD: password,
+            PREFERRED_CHALLENGE: "PASSWORD",
           },
         })
       );
@@ -270,6 +177,39 @@ export async function completeNewPassword(pendingChallenge, newPassword) {
   }
 
   throw new Error("Could not complete permanent password setup.");
+}
+
+export async function forgotPassword(email) {
+  const { region, clientId } = getCognitoConfig();
+  const client = getClient(region);
+  const trimmedEmail = email.trim();
+
+  const resp = await client.send(
+    new ForgotPasswordCommand({
+      ClientId: clientId,
+      Username: trimmedEmail,
+    })
+  );
+
+  return {
+    destination: resp.CodeDeliveryDetails?.Destination || trimmedEmail,
+  };
+}
+
+export async function confirmForgotPassword(email, code, newPassword) {
+  const { region, clientId } = getCognitoConfig();
+  const client = getClient(region);
+
+  await client.send(
+    new ConfirmForgotPasswordCommand({
+      ClientId: clientId,
+      Username: email.trim(),
+      ConfirmationCode: code.trim(),
+      Password: newPassword,
+    })
+  );
+
+  return { status: "PASSWORD_RESET" };
 }
 
 export function signOut() {

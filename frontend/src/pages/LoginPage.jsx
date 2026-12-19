@@ -14,26 +14,22 @@ import {
 } from "lucide-react";
 import {
   completeNewPassword,
-  confirmEmailOtp,
+  confirmForgotPassword,
+  forgotPassword,
   getToken,
-  initiateEmailOtp,
   signIn,
 } from "../lib/auth";
 
-const AUTH_MODES = [
-  { id: "otp", label: "Sign in with Email OTP" },
-  { id: "password", label: "Sign in with Password" },
-];
-
 export function LoginPage() {
   const navigate = useNavigate();
-  const [authMode, setAuthMode] = useState("otp");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [otpChallenge, setOtpChallenge] = useState(null);
   const [newPassword, setNewPassword] = useState("");
   const [pendingNewPassword, setPendingNewPassword] = useState(null);
+  const [forgotStep, setForgotStep] = useState(null); // null | "request" | "confirm"
+  const [resetDestination, setResetDestination] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState(null);
@@ -45,78 +41,76 @@ export function LoginPage() {
     }
   }, [navigate]);
 
-  function handleModeChange(mode) {
-    setAuthMode(mode);
+  function openForgotPassword() {
     setError(null);
     setInfoNotice(null);
-    setOtpChallenge(null);
-    setOtpCode("");
-    setPendingNewPassword(null);
-    setNewPassword("");
+    setResetCode("");
+    setResetPassword("");
+    setForgotStep("request");
   }
 
-  async function handleSendOtp(e) {
+  function exitForgotPassword() {
+    setForgotStep(null);
+    setResetCode("");
+    setResetPassword("");
+    setError(null);
+    setInfoNotice(null);
+  }
+
+  async function handleSendResetCode(e) {
     e.preventDefault();
     setError(null);
     setInfoNotice(null);
     setSubmitting(true);
     try {
-      const result = await initiateEmailOtp(email);
-      if (result.status === "SUCCESS") {
-        navigate("/dashboard", { replace: true });
-      } else if (result.status === "EMAIL_OTP") {
-        setOtpChallenge(result);
-        setOtpCode("");
-        setInfoNotice(`6-digit code sent to ${result.destination}.`);
-      }
+      const res = await forgotPassword(email);
+      setResetDestination(res.destination);
+      setForgotStep("confirm");
+      setInfoNotice(`6-digit reset code sent to ${res.destination}.`);
     } catch (err) {
-      setError(err?.message || "Could not send one-time code.");
+      setError(err?.message || "Could not send password reset code.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleResendOtp() {
+  async function handleResendResetCode() {
     setError(null);
     setInfoNotice(null);
     setResending(true);
     try {
-      const result = await initiateEmailOtp(email);
-      if (result.status === "EMAIL_OTP") {
-        setOtpChallenge(result);
-        setInfoNotice(`A new 6-digit code was sent to ${result.destination}.`);
-      }
+      const res = await forgotPassword(email);
+      setResetDestination(res.destination);
+      setInfoNotice(`A new 6-digit reset code was sent to ${res.destination}.`);
     } catch (err) {
-      setError(err?.message || "Could not resend one-time code.");
+      setError(err?.message || "Could not resend password reset code.");
     } finally {
       setResending(false);
     }
   }
 
-  async function handleVerifyOtp(e) {
+  async function handleConfirmReset(e) {
     e.preventDefault();
     setError(null);
-    setInfoNotice(null);
-    const cleaned = otpCode.trim();
-    if (!/^\d{6}$/.test(cleaned)) {
+    const cleanedCode = resetCode.trim();
+    if (!/^\d{6}$/.test(cleanedCode)) {
       setError("Enter the 6-digit verification code sent to your email.");
+      return;
+    }
+    if (!resetPassword || resetPassword.length < 8) {
+      setError("Please enter a new permanent password of at least 8 characters.");
       return;
     }
     setSubmitting(true);
     try {
-      const result = await confirmEmailOtp(
-        otpChallenge.session,
-        otpChallenge.username,
-        cleaned
-      );
-      if (result.status === "SUCCESS") {
-        navigate("/dashboard", { replace: true });
-      } else if (result.status === "EMAIL_OTP") {
-        setOtpChallenge(result);
-        setError("Code did not match. Please try again or request a new code.");
-      }
+      await confirmForgotPassword(email, cleanedCode, resetPassword);
+      setForgotStep(null);
+      setResetCode("");
+      setResetPassword("");
+      setPassword("");
+      setInfoNotice("Password reset successful. Sign in with your new password.");
     } catch (err) {
-      setError(err?.message || "Invalid or expired verification code.");
+      setError(err?.message || "Invalid verification code or password policy error.");
     } finally {
       setSubmitting(false);
     }
@@ -198,9 +192,9 @@ export function LoginPage() {
             Dispatch Operations &amp; Live Inventory Control
           </h1>
           <p className="text-sm leading-relaxed text-slate-300">
-            Sign in with a one-time email passcode or your Amazon Cognito password
-            to reserve hub stock, monitor IN_TRANSIT runs, and split surplus
-            deliveries.
+            Sign in with your Amazon Cognito volunteer coordinator email and
+            password to reserve hub stock, monitor IN_TRANSIT runs, and split
+            surplus deliveries.
           </p>
         </div>
 
@@ -228,37 +222,186 @@ export function LoginPage() {
             </Link>
           </div>
 
-          {!pendingNewPassword && (
-            <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
-              {AUTH_MODES.map((mode) => {
-                const isActive = authMode === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => handleModeChange(mode.id)}
-                    className={`relative rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
-                      isActive
-                        ? "text-white"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="loginMethodPill"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-lg bg-[#0F172A] shadow-sm"
-                      />
-                    )}
-                    <span className="relative z-10">{mode.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           <AnimatePresence mode="wait">
-            {pendingNewPassword ? (
+            {forgotStep === "request" ? (
+              <motion.form
+                key="forgot-step1"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2 }}
+                onSubmit={handleSendResetCode}
+                className="mt-6 space-y-4"
+              >
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                    <KeyRound className="h-3.5 w-3.5 text-amber-600" />
+                    Password Recovery
+                  </div>
+                  <h2 className="mt-2 text-xl font-bold text-[#0F172A]">
+                    Reset Your Password
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Enter your coordinator email to receive a 6-digit password reset code.
+                  </p>
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="forgot-email"
+                    className="block text-xs font-medium text-slate-600"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="coordinator@blanketrun.org"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_0_0_#0f172a] transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Mail className="h-4 w-4" />
+                    {submitting ? "Sending Reset Code..." : "Send Reset Code"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exitForgotPassword}
+                    className="text-xs font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    ← Back to Sign In
+                  </button>
+                </div>
+              </motion.form>
+            ) : forgotStep === "confirm" ? (
+              <motion.form
+                key="forgot-step2"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2 }}
+                onSubmit={handleConfirmReset}
+                className="mt-6 space-y-4"
+              >
+                <div>
+                  <h2 className="text-xl font-bold text-[#0F172A]">
+                    Verify Code &amp; Set Password
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Enter the 6-digit code sent to{" "}
+                    <strong className="text-slate-700">{resetDestination || email}</strong>{" "}
+                    and choose a new permanent password.
+                  </p>
+                </div>
+
+                {infoNotice && (
+                  <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>{infoNotice}</span>
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="reset-code"
+                    className="block text-xs font-medium text-slate-600"
+                  >
+                    6-Digit Verification Code
+                  </label>
+                  <input
+                    id="reset-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="000000"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-lg font-semibold tracking-[0.4em] tabular-nums text-slate-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reset-new-password"
+                    className="block text-xs font-medium text-slate-600"
+                  >
+                    New Permanent Password
+                  </label>
+                  <input
+                    id="reset-new-password"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || resetCode.length < 6}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_0_0_#0f172a] transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] disabled:opacity-50"
+                >
+                  {submitting ? "Resetting Password..." : "Reset Password"}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <button
+                    type="button"
+                    disabled={resending}
+                    onClick={handleResendResetCode}
+                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:text-blue-800 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${resending ? "animate-spin" : ""}`} />
+                    {resending ? "Resending..." : "Resend Code"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exitForgotPassword}
+                    className="font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    ← Back to Sign In
+                  </button>
+                </div>
+              </motion.form>
+            ) : pendingNewPassword ? (
               <motion.form
                 key="new-password-form"
                 initial={{ opacity: 0, y: 8 }}
@@ -266,7 +409,7 @@ export function LoginPage() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
                 onSubmit={handleNewPasswordSubmit}
-                className="mt-5 space-y-4"
+                className="mt-6 space-y-4"
               >
                 <div>
                   <div className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
@@ -334,80 +477,22 @@ export function LoginPage() {
                   </button>
                 </div>
               </motion.form>
-            ) : authMode === "otp" && !otpChallenge ? (
+            ) : (
               <motion.form
-                key="otp-step1"
+                key="password-form"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
-                onSubmit={handleSendOtp}
-                className="mt-5 space-y-4"
+                onSubmit={handlePasswordSubmit}
+                className="mt-6 space-y-4"
               >
                 <div>
                   <h2 className="text-xl font-bold text-[#0F172A]">
-                    Email One-Time Passcode
+                    Sign in to Dispatch Dashboard
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Enter your coordinator email to receive a 6-digit verification code.
-                  </p>
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="otp-email"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    Email Address
-                  </label>
-                  <input
-                    id="otp-email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="coordinator@blanketrun.org"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_0_0_#0f172a] transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] disabled:opacity-50"
-                >
-                  <Mail className="h-4 w-4" />
-                  {submitting ? "Sending Code..." : "Send One-Time Code"}
-                </button>
-              </motion.form>
-            ) : authMode === "otp" && otpChallenge ? (
-              <motion.form
-                key="otp-step2"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2 }}
-                onSubmit={handleVerifyOtp}
-                className="mt-5 space-y-4"
-              >
-                <div>
-                  <h2 className="text-xl font-bold text-[#0F172A]">
-                    Enter 6-Digit Code
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Check <strong className="text-slate-700">{otpChallenge.destination}</strong>{" "}
-                    for your one-time sign-in code.
+                    Volunteer coordinators only. Enter your Cognito email and password.
                   </p>
                 </div>
 
@@ -417,90 +502,6 @@ export function LoginPage() {
                     <span>{infoNotice}</span>
                   </div>
                 )}
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="otp-code"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    One-Time Passcode
-                  </label>
-                  <input
-                    id="otp-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    required
-                    autoFocus
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                    placeholder="000000"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center font-mono text-lg font-semibold tracking-[0.4em] tabular-nums text-slate-900 focus:border-blue-700 focus:outline-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submitting || otpCode.length < 6}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_0_0_#0f172a] transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] disabled:opacity-50"
-                >
-                  {submitting ? "Verifying..." : "Verify & Sign In"}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <button
-                    type="button"
-                    disabled={resending}
-                    onClick={handleResendOtp}
-                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:text-blue-800 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${resending ? "animate-spin" : ""}`} />
-                    {resending ? "Resending..." : "Resend Code"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtpChallenge(null);
-                      setOtpCode("");
-                      setError(null);
-                      setInfoNotice(null);
-                    }}
-                    className="font-medium text-slate-500 hover:text-slate-800"
-                  >
-                    Change email
-                  </button>
-                </div>
-              </motion.form>
-            ) : (
-              <motion.form
-                key="password-form"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2 }}
-                onSubmit={handlePasswordSubmit}
-                className="mt-5 space-y-4"
-              >
-                <div>
-                  <h2 className="text-xl font-bold text-[#0F172A]">
-                    Sign in with Password
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Volunteer coordinators only. Enter your Cognito email and password.
-                  </p>
-                </div>
 
                 {error && (
                   <div
@@ -532,12 +533,21 @@ export function LoginPage() {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-medium text-slate-600"
+                    >
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openForgotPassword}
+                      className="text-xs font-medium text-blue-700 hover:text-blue-800"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
                   <input
                     id="login-password"
                     type="password"

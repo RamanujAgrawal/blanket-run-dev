@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "amazon-cognito-identity-js": "^6.3.22",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1194.0",
     "framer-motion": "^15.0.3",
     "lucide-react": "^0.453.0",
     "react": "^18.3.1",

@@ -50,7 +50,7 @@ blanket-run-dev/
         ├── index.css                  # Tailwind setup and 1s update flash keyframes
         ├── api/client.js              # Fetch client attaching Authorization Bearer token + 401 logout
         ├── lib/
-        │   └── auth.js                # Amazon Cognito auth helpers (signIn, completeNewPassword, signOut)
+        │   └── auth.js                # AWS SDK v3 Cognito auth (USER_AUTH EMAIL_OTP & Password)
         ├── hooks/
         │   └── useValueFlash.js       # Tracks live stock drops and alert arrivals for 1s visual highlights
         ├── components/
@@ -139,7 +139,7 @@ All responses include CORS headers (`Access-Control-Allow-Origin`, `Access-Contr
 
 - **`/` (Landing Page)**: Split hero with isometric 3D city grid visual, animated delivery routes, floating glassmorphism cards, feature row, and CTAs to `/dashboard` and `/intake`.
 - **`/intake` (Public Community Intake Portal)**: Open-access side-by-side forms for **Supply Home: Report Donations** (`POST /intake/supply`) and **Shelter Home: Request Needs** (`POST /intake/shelter`) with instant confirmation banners and no `Authorization` header.
-- **`/login` (Volunteer Admin Login)**: Split-screen Amazon Cognito login (`signIn`, `NEW_PASSWORD_REQUIRED` permanent password flow, storing `blanketRunToken` in `localStorage`).
+- **`/login` (Volunteer Admin Login)**: Split-screen Amazon Cognito login (`@aws-sdk/client-cognito-identity-provider` `USER_AUTH`) supporting **Sign in with Email OTP** (2-step 6-digit `EMAIL_OTP` verification + resend) and **Sign in with Password** (`NEW_PASSWORD_REQUIRED` permanent password flow), storing `blanketRunToken` in `localStorage`.
 - **`/dashboard` (Protected Dispatch Dashboard)**: Wrapped in `<ProtectedRoute>` (redirects to `/login` when unauthenticated, attaches `Authorization: Bearer <token>` on protected requests, and signs out cleanly on `401` or **Logout**):
   - **Top KPI Summary Bar**: Displays **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with colored top accents and 1-second pulse highlights.
   - **Volunteer View**: 3-column grid of collection point cards with stock status dots, tinted progress bars, inline shelter/quantity controls, and **Claim Pickup** (`409 Conflict` banner + auto-refresh).

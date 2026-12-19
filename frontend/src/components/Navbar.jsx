@@ -17,15 +17,15 @@ export function Navbar({
   onRefresh,
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <button
           type="button"
           onClick={onNavigateHome}
-          className="flex items-center gap-3 text-left transition hover:opacity-85"
+          className="flex items-center gap-3 text-left transition hover:opacity-90"
           title="Back to landing page"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm ring-1 ring-amber-600/20">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30 ring-1 ring-amber-600/20">
             <Truck className="h-5 w-5" />
           </div>
           <div>

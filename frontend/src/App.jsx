@@ -151,7 +151,7 @@ export default function App() {
       pushActivity(
         makeActivityEntry(
           `${payload.volunteerName} claimed ${payload.quantity} ${payload.itemType}`,
-          "success"
+          "claim"
         )
       );
       await loadAll();

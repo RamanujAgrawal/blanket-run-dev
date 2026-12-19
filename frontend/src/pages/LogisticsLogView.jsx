@@ -116,7 +116,7 @@ function SplitRerouteBar({
             targetShelterId,
           })
         }
-        className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-xs font-medium text-white shadow-[0_2px_0_0_#1e3a8a] transition-all hover:bg-blue-800 active:translate-y-[1px] active:shadow-none disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-slate-900 to-blue-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:from-slate-800 hover:to-blue-700 active:scale-[0.98] disabled:opacity-50"
       >
         {defaultKeep > 0
           ? `Send ${defaultKeep} here & reroute ${surplus} to ${targetName}`
@@ -222,9 +222,9 @@ export function LogisticsLogView({
                     pickup.status === "DELIVERED" || pickup.status === "CANCELLED";
 
                   const rowClasses = isFlashing
-                    ? "animate-flash-alert bg-amber-50"
+                    ? "animate-flash-alert border-l-4 border-l-amber-500 bg-amber-50/90"
                     : hasAlert
-                      ? "bg-amber-50/50"
+                      ? "border-l-4 border-l-amber-500 bg-amber-50/80"
                       : isMuted
                         ? "bg-slate-50/60 opacity-65"
                         : "";
@@ -319,17 +319,27 @@ export function LogisticsLogView({
                       </tr>
 
                       {hasAlert && (
-                        <tr className={isFlashing ? "animate-flash-alert bg-amber-100" : "bg-amber-50/90"}>
+                        <tr
+                          className={
+                            isFlashing
+                              ? "animate-flash-alert border-l-4 border-l-amber-500 bg-amber-100/90"
+                              : "border-l-4 border-l-amber-500 bg-amber-50/80"
+                          }
+                        >
                           <td colSpan={5} className="px-4 py-2.5">
                             <div
-                              className={`rounded-lg border px-3 py-2.5 text-xs text-amber-950 ${
+                              className={`rounded-lg border px-3.5 py-2.5 text-xs text-amber-950 ${
                                 isFlashing
                                   ? "animate-flash-alert border-red-400 bg-amber-100"
-                                  : "border-amber-300 bg-amber-100/70"
+                                  : "border-amber-300 bg-white/80 shadow-xs"
                               }`}
                             >
                               <div className="flex items-start gap-2 font-medium">
-                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                                <span className="relative mt-1 flex h-2 w-2 shrink-0" aria-hidden="true">
+                                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+                                  <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
+                                </span>
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                                 <span>{pickup.alertMessage}</span>
                               </div>
 

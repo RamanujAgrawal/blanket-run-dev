@@ -53,6 +53,7 @@ export function StatsBar({ collectionPoints, shelters, pickups }) {
       detail: `${blanketsNeeded} needed across ${shelters.length} shelters`,
       icon: Layers,
       tone: "text-slate-900",
+      topAccent: "border-t-4 border-t-blue-600",
       iconWrap: "bg-blue-50 text-blue-700 ring-1 ring-blue-200/70",
       flashClass: "animate-flash-drop",
     },
@@ -63,6 +64,7 @@ export function StatsBar({ collectionPoints, shelters, pickups }) {
       detail: `${jacketsNeeded} needed across ${shelters.length} shelters`,
       icon: Shirt,
       tone: "text-slate-900",
+      topAccent: "border-t-4 border-t-teal-600",
       iconWrap: "bg-teal-50 text-teal-700 ring-1 ring-teal-200/70",
       flashClass: "animate-flash-drop",
     },
@@ -73,6 +75,7 @@ export function StatsBar({ collectionPoints, shelters, pickups }) {
       detail: `${claimedCount} claimed · ${inTransitCount} in transit`,
       icon: Truck,
       tone: activeCount > 0 ? "text-blue-700" : "text-slate-900",
+      topAccent: "border-t-4 border-t-slate-700",
       iconWrap: "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80",
       flashClass: "animate-flash-alert",
     },
@@ -83,6 +86,7 @@ export function StatsBar({ collectionPoints, shelters, pickups }) {
       detail: openAlerts > 0 ? "Mid-route reroute warnings" : "All routes clear",
       icon: AlertTriangle,
       tone: openAlerts > 0 ? "text-amber-800" : "text-emerald-700",
+      topAccent: openAlerts > 0 ? "border-t-4 border-t-amber-500" : "border-t-4 border-t-emerald-500",
       iconWrap:
         openAlerts > 0
           ? "bg-amber-100 text-amber-600 ring-1 ring-amber-300/70"
@@ -101,9 +105,11 @@ export function StatsBar({ collectionPoints, shelters, pickups }) {
         return (
           <div
             key={card.key}
-            className={`rounded-xl border px-4 py-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-              card.borderTone || "border-slate-200 bg-white"
-            } ${isFlashing ? card.flashClass : ""}`}
+            className={`rounded-xl border px-4 py-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+              card.topAccent
+            } ${card.borderTone || "border-slate-200 bg-white"} ${
+              isFlashing ? card.flashClass : ""
+            }`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-slate-500">

@@ -35,6 +35,19 @@ function CollectionPointCard({
   const available = itemType === "blankets" ? blanketsCount : jacketsCount;
   const blanketsPct = Math.min(100, Math.round((blanketsCount / maxBlankets) * 100));
   const jacketsPct = Math.min(100, Math.round((jacketsCount / maxJackets) * 100));
+  const minStock = Math.min(blanketsCount, jacketsCount);
+  const stockDotClass =
+    minStock === 0
+      ? "bg-red-500 ring-red-200"
+      : minStock < 10
+        ? "bg-amber-500 ring-amber-200"
+        : "bg-emerald-500 ring-emerald-200";
+  const stockDotTitle =
+    minStock === 0
+      ? "Out of stock on at least one item"
+      : minStock < 10
+        ? "Low stock (< 10)"
+        : "Stocked";
   const cardFlashing = flashBlankets || flashJackets;
 
   async function handleClaimSubmit(e) {
@@ -63,7 +76,14 @@ function CollectionPointCard({
       <div>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">{point.name}</h3>
+            <div className="flex items-center gap-2">
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ${stockDotClass}`}
+                title={stockDotTitle}
+                aria-label={stockDotTitle}
+              />
+              <h3 className="text-base font-semibold text-slate-900">{point.name}</h3>
+            </div>
             <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
               <MapPin className="h-3.5 w-3.5" />
               {point.location}
@@ -76,7 +96,7 @@ function CollectionPointCard({
             className={`rounded-lg border p-3 transition-colors ${
               flashBlankets
                 ? "animate-flash-drop border-red-400 bg-red-50"
-                : "border-blue-100/80 bg-blue-50/60"
+                : "border-blue-100/80 bg-blue-50/70"
             }`}
           >
             <span className="text-xs font-medium text-slate-600">Blankets in Stock</span>
@@ -89,7 +109,7 @@ function CollectionPointCard({
             </p>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
               <div
-                className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                className="h-full rounded-full bg-blue-600 transition-all duration-500"
                 style={{ width: `${blanketsPct}%` }}
               />
             </div>
@@ -99,7 +119,7 @@ function CollectionPointCard({
             className={`rounded-lg border p-3 transition-colors ${
               flashJackets
                 ? "animate-flash-drop border-red-400 bg-red-50"
-                : "border-teal-100/80 bg-teal-50/60"
+                : "border-teal-100/80 bg-teal-50/70"
             }`}
           >
             <span className="text-xs font-medium text-slate-600">Jackets in Stock</span>
@@ -112,7 +132,7 @@ function CollectionPointCard({
             </p>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-teal-100">
               <div
-                className="h-full rounded-full bg-teal-600 transition-all duration-300"
+                className="h-full rounded-full bg-teal-600 transition-all duration-500"
                 style={{ width: `${jacketsPct}%` }}
               />
             </div>
@@ -194,7 +214,7 @@ function CollectionPointCard({
             <button
               type="submit"
               disabled={submitting || shelters.length === 0}
-              className="w-full rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-medium text-white shadow-[0_2px_0_0_#1e3a8a] transition-all hover:bg-blue-800 active:translate-y-[1px] active:shadow-none disabled:opacity-50"
+              className="w-full rounded-lg bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-3.5 py-2.5 text-sm font-semibold text-white shadow-[0_2px_0_0_#0f172a] transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] active:translate-y-[1px] active:shadow-none disabled:opacity-50"
             >
               {submitting ? "Claiming..." : "Claim Pickup"}
             </button>

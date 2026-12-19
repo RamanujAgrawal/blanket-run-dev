@@ -46,7 +46,7 @@ blanket-run-dev/
     ├── tailwind.config.js
     ├── .env.example                   # VITE_API_BASE_URL template
     └── src/
-        ├── App.jsx                    # BrowserRouter routes (/, /intake, /login, protected /dashboard)
+        ├── App.jsx                    # BrowserRouter routes (/, /intake, /login, protected /dashboard, *)
         ├── index.css                  # Tailwind setup and 1s update flash keyframes
         ├── api/client.js              # Fetch client attaching Authorization Bearer token + 401 logout
         ├── lib/
@@ -69,6 +69,7 @@ blanket-run-dev/
             ├── IntakePage.jsx         # /intake — Public Supply & Shelter community intake portal
             ├── LoginPage.jsx          # /login — Split-screen Cognito volunteer admin sign-in + password challenge
             ├── DashboardPage.jsx      # /dashboard — Protected dispatch container + BroadcastChannel sync
+            ├── NotFoundPage.jsx       # * — Custom 404 Page Not Found route
             ├── VolunteerView.jsx      # Hub stock cards with progress bars and inline Claim Pickup form
             ├── ShelterView.jsx        # Shelter cards with urgency pills and immediate -5/-1/+1/+5 controls
             └── LogisticsLogView.jsx   # Pickups ledger with status transitions, amber alerts & Split & Reroute

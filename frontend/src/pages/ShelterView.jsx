@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { MapPin, Minus, Plus } from "lucide-react";
+import { MapPin, Minus, Phone, Plus } from "lucide-react";
 import { UrgencyBadge } from "../components/UrgencyBadge";
 import { useValueFlash } from "../hooks/useValueFlash";
 
@@ -77,7 +77,7 @@ export function ShelterView({
           No shelters registered yet.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {shelters.map((shelter) => {
             const inbound = getInboundCounts(shelter.shelterId);
             const blanketsBusy = updatingKey === `${shelter.shelterId}:blanketsNeeded`;
@@ -112,6 +112,18 @@ export function ShelterView({
                     <MapPin className="h-3.5 w-3.5" />
                     {shelter.location}
                   </p>
+                  {(shelter.contactName || shelter.notes) && (
+                    <div className="mt-2 space-y-0.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
+                      {shelter.contactName && (
+                        <p className="flex items-center gap-1 font-medium text-slate-700">
+                          <Phone className="h-3 w-3 text-slate-400" />
+                          {shelter.contactName}
+                          {shelter.contactPhone ? ` · ${shelter.contactPhone}` : ""}
+                        </p>
+                      )}
+                      {shelter.notes && <p className="text-slate-500">{shelter.notes}</p>}
+                    </div>
+                  )}
 
                   <div className="mt-4 space-y-3">
                     <div

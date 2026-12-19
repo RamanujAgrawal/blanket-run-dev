@@ -31,11 +31,13 @@ blanket-run-dev/
 │   │       ├── collection_points.py   # GET/POST /collection-points, PATCH /collection-points/{pointId}
 │   │       ├── shelters.py            # GET/POST /shelters, PATCH /shelters/{id}/needs (+ smart reroute hints)
 │   │       ├── pickups.py             # POST /claims, PATCH /claims/{id}/status, POST /claims/{id}/reroute, /pickups
+│   │       ├── intake.py              # Public POST /intake/supply and POST /intake/shelter
 │   │       └── seed.py                # Starter dataset definitions and seeder logic
 │   └── tests/
 │       ├── conftest.py                # Moto DynamoDB fixtures matching table key schemas
 │       ├── test_dashboard_and_seed.py # Seed, /dashboard, /claims, /shelters/{id}/needs, router tests
 │       ├── test_double_claim.py       # Concurrent double-claim 409, cancel-restore, delivery clamp tests
+│       ├── test_intake.py             # Public /intake/supply and /intake/shelter tests
 │       └── test_midroute_reroute.py   # Mid-route alerts, smart reroute suggestions, split-and-reroute tests
 └── frontend/
     ├── index.html
@@ -44,21 +46,24 @@ blanket-run-dev/
     ├── tailwind.config.js
     ├── .env.example                   # VITE_API_BASE_URL template
     └── src/
-        ├── App.jsx                    # 3-tab state container, 409 conflict handling, BroadcastChannel sync
+        ├── App.jsx                    # BrowserRouter routes (/, /intake, /dashboard)
         ├── index.css                  # Tailwind setup and 1s update flash keyframes
         ├── api/client.js              # Fetch client reading VITE_API_BASE_URL
         ├── hooks/
         │   └── useValueFlash.js       # Tracks live stock drops and alert arrivals for 1s visual highlights
         ├── components/
-        │   ├── Navbar.jsx             # Sticky glassmorphic top bar with solid pill tabs & alert counter
+        │   ├── Navbar.jsx             # Sticky glassmorphic top bar with sliding pill tabs & Intake link
         │   ├── StatsBar.jsx           # 4-card KPI bar (Blankets, Jackets, Active Pickups, Open Alerts)
-        │   ├── ActivityFeed.jsx       # Timestamped live event timeline sidebar
+        │   ├── ActivityFeed.jsx       # Timestamped vertical timeline sidebar
         │   ├── StatusBadge.jsx
         │   ├── UrgencyBadge.jsx
         │   ├── CollectionPointForm.jsx
         │   ├── ShelterForm.jsx
         │   └── RerouteModal.jsx
         └── pages/
+            ├── LandingPage.jsx        # / — Split hero with isometric 3D grid visual & feature cards
+            ├── IntakePage.jsx         # /intake — Public Supply & Shelter community intake portal
+            ├── DashboardPage.jsx      # /dashboard — Dispatch container + BroadcastChannel sync
             ├── VolunteerView.jsx      # Hub stock cards with progress bars and inline Claim Pickup form
             ├── ShelterView.jsx        # Shelter cards with urgency pills and immediate -5/-1/+1/+5 controls
             └── LogisticsLogView.jsx   # Pickups ledger with status transitions, amber alerts & Split & Reroute
@@ -118,19 +123,24 @@ All three tables use single-attribute string partition keys:
 | `GET /shelters` | Lists shelters sorted by urgency (`HIGH` → `MEDIUM` → `LOW`) |
 | `POST /shelters` | Registers a shelter |
 | `PATCH /shelters/{id}/needs` | Updates shelter needs and flags affected `IN_TRANSIT` pickups |
+| `POST /intake/supply` | Public route to report available donation stock into `CollectionPoints` |
+| `POST /intake/shelter` | Public route to submit shelter requirements into `Shelters` |
 | `GET /pickups` | Lists pickups with optional `status`, `shelterId`, `pointId`, `volunteerName` filters |
 
 All responses include CORS headers (`Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`).
 
 ---
 
-## Frontend Views & UX
+## Frontend Routes & Views
 
-- **Top KPI Summary Bar**: Displays **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with tinted icon badges and a 1-second pulse highlight when stock drops or alerts appear.
-- **Volunteer View**: Collection point cards showing tinted `Blankets in Stock` and `Jackets in Stock` mini-cards with progress bars, inline shelter/item/quantity controls, and **Claim Pickup** (with `409 Conflict` banner and auto-refresh).
-- **Shelter View**: Urgency-highlighted shelter cards with `HIGH`/`MEDIUM`/`LOW` badges, inbound `IN_TRANSIT` counts, and immediate `-5` / `-1` / `+1` / `+5` adjustment buttons.
-- **Live Logistics Log**: Status-filterable pickup table with **Mark In Transit**, **Mark Delivered**, **Reroute**, **Cancel**, muted styling for completed/cancelled rows, amber warning banners on flagged `IN_TRANSIT` pickups, and an inline **Split & Reroute** bar (`Send <keep> here & reroute <surplus> to <Shelter>` with shelter override dropdown).
-- **Activity Feed & Cross-Tab Sync**: Timestamped Activity Feed sidebar logging claims, `409` conflicts, need drops, alerts, and splits, synchronized across open browser tabs via `BroadcastChannel` (`blanket-run-sync`).
+- **`/` (Landing Page)**: Split hero with isometric 3D city grid visual, animated delivery routes, floating glassmorphism cards, feature row, and CTAs to `/dashboard` and `/intake`.
+- **`/intake` (Public Community Intake Portal)**: Open-access side-by-side forms for **Supply Home: Report Donations** (`POST /intake/supply`) and **Shelter Home: Request Needs** (`POST /intake/shelter`) with instant confirmation banners.
+- **`/dashboard` (Dispatch Dashboard)**:
+  - **Top KPI Summary Bar**: Displays **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with colored top accents and 1-second pulse highlights.
+  - **Volunteer View**: 3-column grid of collection point cards with stock status dots, tinted progress bars, inline shelter/quantity controls, and **Claim Pickup** (`409 Conflict` banner + auto-refresh).
+  - **Shelter View**: Urgency-highlighted shelter cards with inbound `IN_TRANSIT` counts and immediate `-5` / `-1` / `+1` / `+5` controls.
+  - **Live Logistics Log**: Status-filterable pickup table with lifecycle buttons, amber warning banners on flagged `IN_TRANSIT` pickups, and an inline **Split & Reroute** action bar.
+  - **Activity Feed & Cross-Tab Sync**: Timestamped vertical timeline sidebar synchronized across browser tabs via `BroadcastChannel`.
 
 ---
 
@@ -205,4 +215,4 @@ npm run build
 
 ### Frontend (AWS Amplify)
 
-Deployed at **https://blanket-run-dev.amplify.app/** with app root `frontend/`, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_BASE_URL` pointing to the API Gateway endpoint.
+Deployed at **https://blanket-run-dev.amplify.app/** with app root `frontend/`, build command `npm run build`, output directory `dist`, environment variable `VITE_API_BASE_URL` pointing to the API Gateway endpoint, and an Amplify SPA rewrite rule (`/<*>` → `/index.html`, `200 (Rewrite)`) so `/intake` and `/dashboard` resolve cleanly on direct navigation.

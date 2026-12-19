@@ -5,6 +5,7 @@ from typing import Any
 from common.http import error_response, get_http_method, response
 from handlers.collection_points import lambda_handler as collection_points_handler
 from handlers.dashboard import lambda_handler as dashboard_handler
+from handlers.intake import lambda_handler as intake_handler
 from handlers.pickups import lambda_handler as pickups_handler
 from handlers.shelters import lambda_handler as shelters_handler
 
@@ -38,6 +39,10 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
 
     if resource == "dashboard" and len(segments) == 1:
         return dashboard_handler(routed_event, context)
+
+    if resource == "intake" and len(segments) == 2 and segments[1] in ("supply", "shelter"):
+        routed_event["path"] = path
+        return intake_handler(routed_event, context)
 
     if resource == "collection-points" and len(segments) <= 2:
         if len(segments) == 2:

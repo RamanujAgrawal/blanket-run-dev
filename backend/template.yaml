@@ -198,6 +198,27 @@ Resources:
             Path: /claims/{id}/reroute
             Method: post
 
+  IntakeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers.intake.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CollectionPointsTableName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SheltersTableName
+      Events:
+        SubmitSupplyIntake:
+          Type: Api
+          Properties:
+            Path: /intake/supply
+            Method: post
+        SubmitShelterIntake:
+          Type: Api
+          Properties:
+            Path: /intake/shelter
+            Method: post
+
 Outputs:
   ApiUrl:
     Description: API Gateway endpoint URL for Prod stage

@@ -1,3 +1,5 @@
+import { getToken, signOut } from "../lib/auth";
+
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 export class ApiError extends Error {
@@ -11,14 +13,26 @@ export class ApiError extends Error {
 }
 
 async function request(path, options = {}) {
+  const { auth = true, headers = {}, ...fetchOptions } = options;
   const url = `${BASE_URL}${path}`;
+  const token = auth ? getToken() : null;
+
   const response = await fetch(url, {
+    ...fetchOptions,
     headers: {
       "Content-Type": "application/json",
-      ...(options.headers || {}),
+      ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
-    ...options,
   });
+
+  if (auth && response.status === 401) {
+    signOut();
+    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      window.location.replace("/login");
+    }
+    throw new ApiError(401, "Session expired. Please sign in again.", "UNAUTHORIZED");
+  }
 
   const text = await response.text();
   let data = null;
@@ -92,6 +106,20 @@ export const api = {
   rerouteSurplus: (pickupId, payload) =>
     request(`/claims/${encodeURIComponent(pickupId)}/reroute`, {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Public community intake routes (no Authorization header)
+  submitSupplyIntake: (payload) =>
+    request("/intake/supply", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify(payload),
+    }),
+  submitShelterIntake: (payload) =>
+    request("/intake/shelter", {
+      method: "POST",
+      auth: false,
       body: JSON.stringify(payload),
     }),
 };

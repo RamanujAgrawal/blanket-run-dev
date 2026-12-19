@@ -1,6 +1,7 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { AlertTriangle, RefreshCw, Truck } from "lucide-react";
+import { AlertTriangle, Inbox, LogOut, RefreshCw, Truck } from "lucide-react";
 
 const TABS = [
   { id: "volunteer", label: "Volunteer View" },
@@ -11,17 +12,16 @@ const TABS = [
 export function Navbar({
   activeTab,
   onTabChange,
-  onNavigateHome,
   alertCount,
   loading,
   onRefresh,
+  onLogout,
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <button
-          type="button"
-          onClick={onNavigateHome}
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <Link
+          to="/"
           className="flex items-center gap-3 text-left transition hover:opacity-90"
           title="Back to landing page"
         >
@@ -34,7 +34,7 @@ export function Navbar({
             </h1>
             <p className="text-xs text-slate-500">Winter Relief Dispatch</p>
           </div>
-        </button>
+        </Link>
 
         <nav className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1 sm:rounded-full">
           {TABS.map((tab) => {
@@ -87,6 +87,13 @@ export function Navbar({
               {alertCount} Reroute {alertCount === 1 ? "Alert" : "Alerts"}
             </button>
           )}
+          <Link
+            to="/intake"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50"
+          >
+            <Inbox className="h-4 w-4 text-slate-500" />
+            <span className="hidden sm:inline">Intake</span>
+          </Link>
           <button
             type="button"
             onClick={onRefresh}
@@ -94,7 +101,15 @@ export function Navbar({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
       </div>

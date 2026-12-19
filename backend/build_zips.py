@@ -11,6 +11,7 @@ HANDLER_NAMES = (
     "collection_points",
     "shelters",
     "pickups",
+    "intake",
 )
 
 

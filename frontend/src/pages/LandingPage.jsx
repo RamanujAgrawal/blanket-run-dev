@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -9,10 +10,12 @@ import {
   Split,
   Truck,
 } from "lucide-react";
+import { api } from "../api/client";
+import { getToken } from "../lib/auth";
 
 const FEATURES = [
   {
-    title: "Atomic Claims",
+    title: "Atomic Claims (409 Protection)",
     description:
       "DynamoDB transactions with ConditionExpression lock hub stock atomically and return HTTP 409 on competing claims.",
     icon: Lock,
@@ -34,16 +37,44 @@ const FEATURES = [
   },
 ];
 
-export function LandingPage({
-  onOpenDashboard,
-  totalBlankets = 113,
-  totalJackets = 77,
-}) {
+export function LandingPage() {
+  const navigate = useNavigate();
+  const [hubTotals, setHubTotals] = useState({ blankets: 113, jackets: 77 });
+
+  const dashboardTarget = getToken() ? "/dashboard" : "/login";
+
+  useEffect(() => {
+    if (!getToken()) return undefined;
+    let active = true;
+    api
+      .getDashboard()
+      .then((res) => {
+        if (!active || !Array.isArray(res?.collectionPoints) || res.collectionPoints.length === 0) {
+          return;
+        }
+        const blankets = res.collectionPoints.reduce(
+          (sum, p) => sum + Number(p.blanketsAvailable || 0),
+          0
+        );
+        const jackets = res.collectionPoints.reduce(
+          (sum, p) => sum + Number(p.jacketsAvailable || 0),
+          0
+        );
+        setHubTotals({ blankets, jackets });
+      })
+      .catch(() => {
+        // Keep initial snapshot counts if network is temporarily unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-50 text-[#0F172A]">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <Link to="/" className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30 ring-1 ring-amber-600/20">
               <Truck className="h-5 w-5" />
             </div>
@@ -55,16 +86,24 @@ export function LandingPage({
                 Winter Relief Dispatch
               </span>
             </div>
-          </div>
+          </Link>
 
-          <button
-            type="button"
-            onClick={() => onOpenDashboard("volunteer")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_2px_0_0_#334155] transition-all hover:bg-slate-800 active:translate-y-[1px] active:shadow-none sm:text-sm"
-          >
-            Open Dispatch Dashboard
-            <ArrowRight className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/intake"
+              className="hidden rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 sm:inline-flex sm:text-sm"
+            >
+              Submit Donations / Needs
+            </Link>
+            <button
+              type="button"
+              onClick={() => navigate(dashboardTarget)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] sm:text-sm"
+            >
+              Open Dispatch Dashboard
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -83,7 +122,7 @@ export function LandingPage({
 
             <h1 className="text-4xl font-bold tracking-tight text-[#0F172A] sm:text-5xl sm:leading-[1.1]">
               Turn Donated Blankets &amp; Jackets into{" "}
-              <span className="text-[#D97706]">Reliable Deliveries</span>
+              <span className="text-[#D97706]">Guaranteed Deliveries</span>
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
@@ -95,20 +134,19 @@ export function LandingPage({
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => onOpenDashboard("volunteer")}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0F172A] px-5 py-3 text-sm font-semibold text-white shadow-[0_3px_0_0_#334155] transition-all hover:bg-slate-800 active:translate-y-[1px] active:shadow-none"
+                onClick={() => navigate(dashboardTarget)}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-slate-900 via-blue-900 to-blue-700 px-5 py-3 text-sm font-semibold text-white shadow-[0_3px_0_0_#0f172a] transition-all hover:from-slate-800 hover:to-blue-800 active:scale-[0.98] active:translate-y-[1px] active:shadow-none"
               >
                 Open Dispatch Dashboard
                 <ArrowRight className="h-4 w-4" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => onOpenDashboard("shelter")}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              <Link
+                to="/intake"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
               >
-                View Shelter Needs
-              </button>
+                Submit Donations / Needs
+              </Link>
             </div>
           </motion.div>
 
@@ -118,7 +156,7 @@ export function LandingPage({
             transition={{ duration: 0.5, delay: 0.1, ease: "easeOut" }}
             className="relative mx-auto flex min-h-[370px] w-full max-w-xl items-center justify-center sm:min-h-[420px]"
           >
-            {/* Isometric 3D Grid Plane */}
+            {/* Isometric 3D City Grid Visual */}
             <div
               className="relative flex h-[280px] w-[300px] items-center justify-center sm:h-[320px] sm:w-[360px]"
               style={{ perspective: "1100px" }}
@@ -133,7 +171,6 @@ export function LandingPage({
                   backgroundSize: "32px 32px",
                 }}
               >
-                {/* Animated SVG Delivery Routes */}
                 <svg
                   viewBox="0 0 288 288"
                   className="absolute inset-0 h-full w-full overflow-visible"
@@ -149,7 +186,6 @@ export function LandingPage({
                     </filter>
                   </defs>
 
-                  {/* Base route tracks */}
                   <path
                     d="M 56 80 L 144 80 L 144 168 L 228 168"
                     stroke="#FDE68A"
@@ -165,7 +201,6 @@ export function LandingPage({
                     strokeLinejoin="round"
                   />
 
-                  {/* Glowing animated paths */}
                   <motion.path
                     d="M 56 80 L 144 80 L 144 168 L 228 168"
                     stroke="#D97706"
@@ -189,7 +224,6 @@ export function LandingPage({
                     transition={{ repeat: Infinity, duration: 2.1, ease: "linear" }}
                   />
 
-                  {/* Hub & Shelter Nodes */}
                   <circle cx="56" cy="80" r="10" fill="#F59E0B" />
                   <circle cx="56" cy="80" r="4.5" fill="#FFFFFF" />
 
@@ -203,7 +237,6 @@ export function LandingPage({
                   <circle cx="228" cy="168" r="4.5" fill="#FFFFFF" />
                 </svg>
 
-                {/* Raised subtle hub & shelter markers */}
                 <div className="absolute left-9 top-14 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-md">
                   <MapPin className="h-2.5 w-2.5" />
                   Hub
@@ -215,7 +248,6 @@ export function LandingPage({
               </div>
             </div>
 
-            {/* Floating Glassmorphism Card 1: Mid-Route Reroute Active */}
             <motion.div
               animate={{ y: [0, -6, 0] }}
               transition={{ repeat: Infinity, duration: 4.5, ease: "easeInOut" }}
@@ -235,7 +267,6 @@ export function LandingPage({
               </p>
             </motion.div>
 
-            {/* Floating Glassmorphism Card 2: Hub Stock */}
             <motion.div
               animate={{ y: [0, 5, 0] }}
               transition={{ repeat: Infinity, duration: 5.2, ease: "easeInOut" }}
@@ -245,8 +276,8 @@ export function LandingPage({
                 Hub Stock
               </p>
               <div className="mt-1.5 flex items-center justify-between text-xs font-semibold tabular-nums text-slate-800">
-                <span>{totalBlankets} blankets</span>
-                <span>{totalJackets} jackets</span>
+                <span>{hubTotals.blankets} blankets</span>
+                <span>{hubTotals.jackets} jackets</span>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-1.5">
                 <div className="h-1.5 rounded-full bg-blue-100">
@@ -258,7 +289,6 @@ export function LandingPage({
               </div>
             </motion.div>
 
-            {/* Floating Glassmorphism Card 3: Stock Reserved — 409 Protection */}
             <motion.div
               animate={{ y: [0, -5, 0] }}
               transition={{ repeat: Infinity, duration: 4.8, delay: 0.6, ease: "easeInOut" }}
@@ -270,7 +300,7 @@ export function LandingPage({
                 </span>
                 <div>
                   <p className="text-xs font-semibold text-[#0F172A]">
-                    Stock Reserved — 409 Conflict Protection
+                    Stock Reserved — 0 Conflicts
                   </p>
                   <p className="text-[11px] text-slate-500">
                     Transactional DynamoDB inventory lock
@@ -281,7 +311,6 @@ export function LandingPage({
           </motion.div>
         </section>
 
-        {/* Compact 3-Card Feature Row */}
         <section className="mt-14 grid grid-cols-1 gap-5 md:grid-cols-3">
           {FEATURES.map((feature, index) => {
             const Icon = feature.icon;
@@ -291,7 +320,7 @@ export function LandingPage({
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, delay: 0.15 + index * 0.08 }}
-                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
               >
                 <span
                   className={`inline-flex rounded-lg p-2 ring-1 ${feature.iconStyle}`}

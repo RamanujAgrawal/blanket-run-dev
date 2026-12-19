@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { MapPin, Plus } from "lucide-react";
+import { MapPin, Phone, Plus } from "lucide-react";
 import { useValueFlash } from "../hooks/useValueFlash";
 
 function CollectionPointCard({
@@ -88,6 +88,18 @@ function CollectionPointCard({
               <MapPin className="h-3.5 w-3.5" />
               {point.location}
             </p>
+            {(point.contactName || point.notes) && (
+              <div className="mt-2 space-y-0.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
+                {point.contactName && (
+                  <p className="flex items-center gap-1 font-medium text-slate-700">
+                    <Phone className="h-3 w-3 text-slate-400" />
+                    {point.contactName}
+                    {point.contactPhone ? ` · ${point.contactPhone}` : ""}
+                  </p>
+                )}
+                {point.notes && <p className="text-slate-500">{point.notes}</p>}
+              </div>
+            )}
           </div>
         </div>
 
@@ -286,7 +298,7 @@ export function VolunteerView({
           No collection points available yet.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {collectionPoints.map((point) => (
             <CollectionPointCard
               key={point.pointId}

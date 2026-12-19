@@ -1,180 +1,207 @@
-# Blanket Run
+# Blanket Run — Winter Relief Dispatch
 
-Full-stack coordination platform for routing donated blankets and jackets between collection points, volunteers, and shelters.
+Real-time logistics coordination platform for routing donated blankets and jackets across community supply homes, volunteer drivers, and warming shelters with atomic inventory locking and mid-route rerouting.
 
-- **Live Application**: https://blanket-run-dev.amplify.app/
-- **API Endpoint (`ap-southeast-2`)**: https://qzoczfnvoa.execute-api.ap-southeast-2.amazonaws.com
+**Live Application**: [https://blanket-run-dev.amplifyapp.com](https://blanket-run-dev.amplifyapp.com)
 
 ---
 
-## Architecture & Repository Layout
+## Application Routes
 
-The project is separated into two independent directories:
+| Route | View | Access | Purpose |
+|---|---|---|---|
+| `/` | Landing Page | Public | Split hero with isometric 3D city grid visual, feature overview, and navigation to `/dashboard` and `/intake` |
+| `/intake` | Community Intake Portal | Public | Open-access submission forms for reporting available donation stock and shelter needs (no login required) |
+| `/login` | Volunteer Admin Sign-In | Public | Split-screen Amazon Cognito login with `NEW_PASSWORD_REQUIRED` setup and 2-step Forgot Password recovery |
+| `/dashboard` | Dispatch Dashboard | Protected (Cognito JWT) | Live KPI strip, Volunteer View, Shelter View, Live Logistics Log, Activity Feed, and Change Password modal |
+| `*` | 404 Page Not Found | Public | Custom fallback route linking back to `/`, `/intake`, and `/login` |
+
+> **Demo Admin Credentials (for testing `/dashboard`)**
+>
+> - **Email**: `demo@blanketrun.org`
+> - **Password**: `DemoPass@2026`
+>
+> `/intake` is completely public and requires no account or login.
+
+---
+
+## Key Features & Concurrency Highlights
+
+- **Public Community Intake Portal (`/intake`)**: Side-by-side cards for **Supply Home: Report Donations** (`POST /intake/supply`) and **Shelter Home: Request Needs** (`POST /intake/shelter`) with `HIGH` / `MEDIUM` / `LOW` urgency pills and instant confirmation banners.
+- **Authenticated Volunteer Dispatch Dashboard (`/dashboard`)**:
+  - **KPI Summary Strip**: Colored top-accented cards for **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with `tabular-nums` counters and 1-second update flash highlights.
+  - **Volunteer View**: 3-column grid of collection point cards featuring live stock status dots (green stocked, amber `< 10`, red `0`), blue/teal progress bars, destination shelter dropdown, and a full-width **Claim Pickup** button.
+  - **Shelter View**: Urgency-highlighted shelter cards with inbound `IN_TRANSIT` counts and immediate `-5` / `-1` / `+1` / `+5` need controls (`PATCH /shelters/{id}/needs`).
+  - **Live Logistics Log & Activity Feed**: Status-filterable pickup table (`CLAIMED`, `IN_TRANSIT`, `DELIVERED`, `CANCELLED`) paired with a vertical timeline Activity Feed sidebar synchronized across browser tabs via `BroadcastChannel`.
+- **Concurrency Protection (`409 Conflict`)**: `POST /claims` executes DynamoDB `transact_write_items` with `ConditionExpression: attribute_exists(pointId) AND #avail >= :qty`. Competing or over-capacity claims fail atomically with HTTP `409 Conflict`; the UI surfaces a red alert banner, logs the blocked attempt, and auto-refreshes live stock.
+- **Mid-Route Rerouting & Split Surplus**: When a shelter drops its need below total inbound `IN_TRANSIT` quantity, affected pickups receive an amber `alertMessage` with an urgency-ranked destination suggestion (`suggestedTargetShelterId`, `suggestedTargetShelterName`, `surplusQuantity`). Coordinators can resolve alerts in one click via the **Split & Reroute** bar (`POST /claims/{id}/reroute`), atomically keeping needed items on the original run and creating a new `IN_TRANSIT` pickup for the surplus.
+- **Amazon Cognito Authentication Flows**:
+  - Email + password sign-in (`USER_PASSWORD_AUTH` with `USER_AUTH` fallback) storing `idToken` (`blanketRunToken`) and `accessToken` (`blanketRunAccessToken`) in `localStorage`.
+  - First-time `NEW_PASSWORD_REQUIRED` permanent password challenge flow on `/login`.
+  - 2-step **Forgot Password** recovery (`ForgotPasswordCommand` + `ConfirmForgotPasswordCommand`).
+  - In-dashboard **Change Password** modal (`ChangePasswordCommand`) accessible from the sticky header.
+
+---
+
+## System Architecture (AWS Serverless)
 
 ```text
-blanket-run-dev/
-├── backend/
-│   ├── template.yaml                  # AWS SAM template (API Gateway + Lambdas + optional DynamoDB tables)
-│   ├── seed.py                        # Idempotently seeds 3 collection points, 3 shelters, 0 pickups
-│   ├── build_zips.py                  # Builds unified (blanket_run_api.zip) and per-handler Lambda zips
-│   ├── local_server.py                # Local HTTP server routing requests to lambda_function.py
-│   ├── requirements.txt               # Lambda runtime dependencies (boto3)
-│   ├── requirements-dev.txt           # Test dependencies (boto3, pytest, moto[dynamodb])
-│   ├── src/
-│   │   ├── lambda_function.py         # Unified API Gateway v1/v2 router entrypoint
-│   │   ├── common/
-│   │   │   ├── config.py              # DynamoDB table names and CORS origin from env vars
-│   │   │   ├── db.py                  # Cached boto3 DynamoDB client/resource, TypeSerializer, pagination
-│   │   │   └── http.py                # Request validation, CORS headers, JSON response helpers
-│   │   └── handlers/
-│   │       ├── dashboard.py           # GET /dashboard
-│   │       ├── collection_points.py   # GET/POST /collection-points, PATCH /collection-points/{pointId}
-│   │       ├── shelters.py            # GET/POST /shelters, PATCH /shelters/{id}/needs (+ smart reroute hints)
-│   │       ├── pickups.py             # POST /claims, PATCH /claims/{id}/status, POST /claims/{id}/reroute, /pickups
-│   │       ├── intake.py              # Public POST /intake/supply and POST /intake/shelter
-│   │       └── seed.py                # Starter dataset definitions and seeder logic
-│   └── tests/
-│       ├── conftest.py                # Moto DynamoDB fixtures matching table key schemas
-│       ├── test_dashboard_and_seed.py # Seed, /dashboard, /claims, /shelters/{id}/needs, router tests
-│       ├── test_double_claim.py       # Concurrent double-claim 409, cancel-restore, delivery clamp tests
-│       ├── test_intake.py             # Public /intake/supply and /intake/shelter tests
-│       └── test_midroute_reroute.py   # Mid-route alerts, smart reroute suggestions, split-and-reroute tests
-└── frontend/
-    ├── index.html
-    ├── package.json
-    ├── vite.config.js                 # Vite config with /api proxy fallback for local backend
-    ├── tailwind.config.js
-    ├── .env.example                   # VITE_API_BASE_URL template
-    └── src/
-        ├── App.jsx                    # BrowserRouter routes (/, /intake, /login, protected /dashboard, *)
-        ├── index.css                  # Tailwind setup and 1s update flash keyframes
-        ├── api/client.js              # Fetch client attaching Authorization Bearer token + 401 logout
-        ├── lib/
-        │   └── auth.js                # AWS SDK v3 Cognito auth (Password, New Password, Forgot Password)
-        ├── hooks/
-        │   └── useValueFlash.js       # Tracks live stock drops and alert arrivals for 1s visual highlights
-        ├── components/
-        │   ├── Navbar.jsx             # Sticky glassmorphic top bar with sliding pill tabs, Change Password & Logout
-        │   ├── ProtectedRoute.jsx     # Guards /dashboard and redirects unauthenticated users to /login
-        │   ├── StatsBar.jsx           # 4-card KPI bar (Blankets, Jackets, Active Pickups, Open Alerts)
-        │   ├── ActivityFeed.jsx       # Timestamped vertical timeline sidebar
-        │   ├── ChangePasswordModal.jsx# Modal for signed-in admins to change their Cognito password
-        │   ├── StatusBadge.jsx
-        │   ├── UrgencyBadge.jsx
-        │   ├── CollectionPointForm.jsx
-        │   ├── ShelterForm.jsx
-        │   └── RerouteModal.jsx
-        └── pages/
-            ├── LandingPage.jsx        # / — Split hero with isometric 3D grid visual & feature cards
-            ├── IntakePage.jsx         # /intake — Public Supply & Shelter community intake portal
-            ├── LoginPage.jsx          # /login — Split-screen Cognito volunteer admin sign-in + password challenge
-            ├── DashboardPage.jsx      # /dashboard — Protected dispatch container + BroadcastChannel sync
-            ├── NotFoundPage.jsx       # * — Custom 404 Page Not Found route
-            ├── VolunteerView.jsx      # Hub stock cards with progress bars and inline Claim Pickup form
-            ├── ShelterView.jsx        # Shelter cards with urgency pills and immediate -5/-1/+1/+5 controls
-            └── LogisticsLogView.jsx   # Pickups ledger with status transitions, amber alerts & Split & Reroute
++-----------------------------------------------------------------------+
+|  Browser (React 18 + Vite + Tailwind CSS + Framer Motion)             |
+|  Hosted on AWS Amplify (SPA Rewrite: /<*> -> /index.html 200)         |
+|   - Public routes: /, /intake, /login, *                              |
+|   - Protected route: /dashboard (ProtectedRoute + Bearer idToken)     |
++-------------------+-----------------------------------+---------------+
+                    |                                   |
+        Auth SDK    |                                   | HTTPS REST/JSON
+        (Password,  v                                   v
+         Forgot/    +-------------------------+   +-----------------------------+
+         Change)    | Amazon Cognito          |   | Amazon API Gateway (HTTP)   |
+                    | User Pool (ap-southeast-2)  |  - Public: /intake/*        |
+                    +------------+------------+   |  - JWT Authorizer: admin    |
+                                 |                |    routes (idToken Bearer)  |
+                                 +---- verifies ->+--------------+--------------+
+                                                                 |
+                                                                 v
+                                                  +-----------------------------+
+                                                  | AWS Lambda (Python 3.12)    |
+                                                  | lambda_function.py router   |
+                                                  +--------------+--------------+
+                                                                 |
+                                                                 v (boto3)
+                                                  +-----------------------------+
+                                                  | Amazon DynamoDB             |
+                                                  |  - CollectionPoints         |
+                                                  |  - Shelters                 |
+                                                  |  - Pickups                  |
+                                                  | (transact_write_items)      |
+                                                  +-----------------------------+
 ```
 
 ---
 
-## DynamoDB Data Model
+## Project File Architecture
 
-All three tables use single-attribute string partition keys:
-
-| Table | Partition Key | Attributes |
-|---|---|---|
-| `CollectionPoints` | `pointId` (`S`) | `name`, `location`, `blanketsAvailable`, `jacketsAvailable`, `updatedAt` |
-| `Shelters` | `shelterId` (`S`) | `name`, `location`, `blanketsNeeded`, `jacketsNeeded`, `urgency` (`HIGH` \| `MEDIUM` \| `LOW`), `updatedAt` |
-| `Pickups` | `pickupId` (`S`) | `volunteerName`, `pointId`, `shelterId`, `itemType` (`blankets` \| `jackets`), `quantity`, `status` (`CLAIMED` \| `IN_TRANSIT` \| `DELIVERED` \| `CANCELLED`), `alertMessage`, `surplusQuantity`, `suggestedTargetShelterId`, `suggestedTargetShelterName`, `note`, `updatedAt` |
-
----
-
-## Core Concurrency & Logistics Guarantees
-
-1. **Double-Claim Prevention (`POST /claims` or `POST /pickups`)**
-   - Executes DynamoDB `transact_write_items` with:
-     - `Update` on `CollectionPoints`: `ConditionExpression = attribute_exists(pointId) AND #avail >= :qty`
-     - `ConditionCheck` on `Shelters`: `attribute_exists(shelterId)`
-     - `Put` on `Pickups`: `ConditionExpression = attribute_not_exists(pickupId)`
-   - On `ConditionalCheckFailedException` or `TransactionCanceledException`, the API returns **HTTP `409 Conflict`**. The frontend surfaces a red conflict alert banner, logs the blocked attempt in the Activity Feed, and automatically refreshes live inventory.
-
-2. **Mid-Route Shelter Need Changes & Smart Reroute Suggestions (`PATCH /shelters/{id}/needs`)**
-   - Updates `blanketsNeeded` / `jacketsNeeded` (and optional `urgency`), then scans `Pickups` for active `IN_TRANSIT` runs heading to that shelter.
-   - Whenever total inbound `IN_TRANSIT` quantity exceeds the updated need, affected `IN_TRANSIT` pickups are flagged in `alertMessage` with a `REROUTE WARNING` and an urgency-ranked recommendation (e.g., `Suggested reroute: North Shelter still needs 6 blankets.`), along with `suggestedTargetShelterId`, `suggestedTargetShelterName`, and `surplusQuantity`.
-   - If demand later increases to cover inbound volume, stale reroute alerts and suggestion fields are cleared automatically.
-
-3. **Split & Reroute Surplus (`POST /claims/{id}/reroute`)**
-   - Accepts `{ "keepQuantity": <int>, "targetShelterId": "<id>" }` where `0 <= keepQuantity < current quantity` and the pickup is `IN_TRANSIT`.
-   - Executes a single atomic `transact_write_items` transaction to verify the target shelter, update the original pickup to `keepQuantity` (or `CANCELLED` if `keepQuantity == 0`) while clearing its alert, and create a new `IN_TRANSIT` pickup for `surplus = current_qty - keepQuantity` assigned to `targetShelterId`.
-
-4. **Safe Status Transitions (`PATCH /claims/{id}/status` or `PATCH /pickups/{pickupId}`)**
-   - `CLAIMED → IN_TRANSIT`: Conditionally updates status.
-   - `CLAIMED | IN_TRANSIT → CANCELLED`: Atomically marks the pickup `CANCELLED` and restores `quantity` back to `CollectionPoints`.
-   - `IN_TRANSIT → DELIVERED`: Atomically marks the pickup `DELIVERED`, clears alert metadata, and decrements `Shelters` need (clamped at `0`).
-   - `rerouteShelterId` (on `IN_TRANSIT` pickups): Reassigns the destination shelter atomically and clears alert metadata.
+```text
+blanket-run-dev/
+├── backend/
+│   ├── template.yaml                  # AWS SAM API Gateway + Lambda stack
+│   ├── seed.py                        # Seeds 3 hubs, 3 shelters, 0 pickups
+│   ├── build_zips.py                  # Packages standalone & unified Lambda zips
+│   ├── local_server.py                # Local HTTP proxy to lambda_function.py
+│   ├── requirements.txt               # Lambda runtime dependencies (boto3)
+│   ├── requirements-dev.txt           # Test dependencies (pytest, moto)
+│   ├── src/
+│   │   ├── lambda_function.py         # Unified API Gateway v1/v2 router
+│   │   ├── common/
+│   │   │   ├── config.py              # Reads DynamoDB table & CORS env vars
+│   │   │   ├── db.py                  # Cached boto3 client, TypeSerializer, pagination
+│   │   │   └── http.py                # CORS headers & JSON request helpers
+│   │   └── handlers/
+│   │       ├── dashboard.py           # GET /dashboard handler
+│   │       ├── collection_points.py   # CollectionPoints CRUD handlers
+│   │       ├── shelters.py            # Shelters CRUD & mid-route flagging
+│   │       ├── pickups.py             # Atomic claims, status & surplus split
+│   │       ├── intake.py              # Public supply & shelter intake handlers
+│   │       └── seed.py                # Starter dataset seeder logic
+│   └── tests/
+│       ├── conftest.py                # Moto DynamoDB table fixtures
+│       ├── test_dashboard_and_seed.py # Seed, dashboard & router tests
+│       ├── test_double_claim.py       # 409 concurrency & cancel-restore tests
+│       ├── test_intake.py             # Public /intake/* endpoint tests
+│       └── test_midroute_reroute.py   # Reroute alerts & split surplus tests
+└── frontend/
+    ├── index.html                     # Root HTML entry & page metadata
+    ├── package.json                   # Frontend scripts & dependencies
+    ├── vite.config.js                 # Vite config, globalThis & /api proxy
+    ├── tailwind.config.js             # Tailwind CSS configuration
+    ├── postcss.config.js              # PostCSS plugins
+    ├── .env.example                   # Frontend environment variable template
+    └── src/
+        ├── App.jsx                    # BrowserRouter & route definitions
+        ├── main.jsx                   # React DOM root mount
+        ├── index.css                  # Tailwind directives & flash keyframes
+        ├── api/
+        │   └── client.js              # Fetch client, Bearer JWT & 401 logout
+        ├── lib/
+        │   └── auth.js                # AWS SDK v3 Cognito auth helpers
+        ├── hooks/
+        │   └── useValueFlash.js       # 1-second pulse tracker for live updates
+        ├── components/
+        │   ├── Navbar.jsx             # Sticky glass header & sliding pill tabs
+        │   ├── ProtectedRoute.jsx     # Redirects unauthenticated users to /login
+        │   ├── StatsBar.jsx           # 4-card top KPI summary strip
+        │   ├── ActivityFeed.jsx       # Vertical timeline event sidebar
+        │   ├── ChangePasswordModal.jsx# In-dashboard Cognito password modal
+        │   ├── CollectionPointForm.jsx# Create/edit collection point modal
+        │   ├── ShelterForm.jsx        # Create/edit shelter modal
+        │   ├── RerouteModal.jsx       # Single-pickup destination reroute modal
+        │   ├── StatusBadge.jsx        # Pickup status pill with pulsing dot
+        │   └── UrgencyBadge.jsx       # HIGH / MEDIUM / LOW urgency pill
+        └── pages/
+            ├── LandingPage.jsx        # Public / hero & isometric 3D visual
+            ├── IntakePage.jsx         # Public /intake community portal
+            ├── LoginPage.jsx          # /login Cognito sign-in & password reset
+            ├── DashboardPage.jsx      # Protected /dashboard state & sync host
+            ├── VolunteerView.jsx      # Hub inventory cards & atomic claims
+            ├── ShelterView.jsx        # Shelter demand cards & +/- controls
+            ├── LogisticsLogView.jsx   # Pickups table & Split & Reroute bar
+            └── NotFoundPage.jsx       # Custom 404 catch-all page
+```
 
 ---
 
 ## API Reference
 
-| Method & Path | Description |
+All endpoints return JSON with CORS headers (`Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`).
+
+| Method | Path | Auth Required | Purpose |
+|---|---|---|---|
+| `POST` | `/intake/supply` | Public | Submit available blankets/jackets from a supply home into `CollectionPoints` |
+| `POST` | `/intake/shelter` | Public | Submit shelter blanket/jacket needs and urgency into `Shelters` |
+| `GET` | `/dashboard` | Cognito JWT | Fetch all `CollectionPoints`, urgency-sorted `Shelters`, and `Pickups` |
+| `POST` | `/claims` | Cognito JWT | Atomically decrement hub stock and create a `CLAIMED` pickup (`409` on conflict) |
+| `PATCH` | `/claims/{id}/status` | Cognito JWT | Transition `status` (`IN_TRANSIT`, `DELIVERED`, `CANCELLED` restoring stock) or `rerouteShelterId` |
+| `POST` | `/claims/{id}/reroute` | Cognito JWT | Atomically keep `keepQuantity` on original pickup and split surplus to `targetShelterId` |
+| `GET` | `/collection-points` | Cognito JWT | List all collection points |
+| `POST` | `/collection-points` | Cognito JWT | Create a collection point |
+| `PATCH` | `/collection-points/{pointId}` | Cognito JWT | Update collection point metadata or stock counts |
+| `GET` | `/shelters` | Cognito JWT | List shelters sorted by `HIGH` → `MEDIUM` → `LOW` urgency |
+| `POST` | `/shelters` | Cognito JWT | Register a shelter |
+| `PATCH` | `/shelters/{id}/needs` | Cognito JWT | Update shelter needs and flag affected `IN_TRANSIT` pickups with reroute suggestions |
+| `GET` | `/pickups` | Cognito JWT | List pickups with optional `status`, `shelterId`, `pointId`, or `volunteerName` filters |
+
+*(Legacy aliases `POST /pickups`, `PATCH /pickups/{pickupId}`, and `PATCH /shelters/{shelterId}` are also routed in [lambda_function.py](backend/src/lambda_function.py).)*
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
 |---|---|
-| `GET /dashboard` | Returns `{ collectionPoints, shelters, pickups }` |
-| `POST /claims` | Atomically claims stock and creates a `CLAIMED` pickup (`409` on stock conflict) |
-| `PATCH /claims/{id}/status` | Transitions pickup `status` or reassigns via `rerouteShelterId` |
-| `POST /claims/{id}/reroute` | Atomically splits `IN_TRANSIT` surplus to another shelter |
-| `GET /collection-points` | Lists all collection points |
-| `POST /collection-points` | Creates a collection point |
-| `PATCH /collection-points/{pointId}` | Updates or restocks a collection point |
-| `GET /shelters` | Lists shelters sorted by urgency (`HIGH` → `MEDIUM` → `LOW`) |
-| `POST /shelters` | Registers a shelter |
-| `PATCH /shelters/{id}/needs` | Updates shelter needs and flags affected `IN_TRANSIT` pickups |
-| `POST /intake/supply` | Public route to report available donation stock into `CollectionPoints` |
-| `POST /intake/shelter` | Public route to submit shelter requirements into `Shelters` |
-| `GET /pickups` | Lists pickups with optional `status`, `shelterId`, `pointId`, `volunteerName` filters |
-
-All responses include CORS headers (`Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`).
+| **Frontend** | React 18, Vite 5, React Router (`react-router-dom` v7), Tailwind CSS 3, Framer Motion, Lucide React |
+| **Authentication** | Amazon Cognito User Pool (`@aws-sdk/client-cognito-identity-provider`), JWT `idToken` (`Authorization: Bearer`) |
+| **Backend & Cloud** | Python 3.12, AWS Lambda, Amazon API Gateway (HTTP API), AWS SAM, AWS Amplify Hosting |
+| **Database** | Amazon DynamoDB (`CollectionPoints`, `Shelters`, `Pickups`) with `transact_write_items` & `ConditionExpression`, tested locally with `pytest` & `moto` |
 
 ---
 
-## Frontend Routes & Views
+## Environment Variables & Local Development Setup
 
-- **`/` (Landing Page)**: Split hero with isometric 3D city grid visual, animated delivery routes, floating glassmorphism cards, feature row, and CTAs to `/dashboard` and `/intake`.
-- **`/intake` (Public Community Intake Portal)**: Open-access side-by-side forms for **Supply Home: Report Donations** (`POST /intake/supply`) and **Shelter Home: Request Needs** (`POST /intake/shelter`) with instant confirmation banners and no `Authorization` header.
-- **`/login` (Volunteer Admin Login)**: Split-screen Amazon Cognito email + password login (`@aws-sdk/client-cognito-identity-provider`) with `NEW_PASSWORD_REQUIRED` setup and a 2-step **Forgot password?** reset flow (`ForgotPasswordCommand` / `ConfirmForgotPasswordCommand`), storing `blanketRunToken` in `localStorage`.
-- **`/dashboard` (Protected Dispatch Dashboard)**: Wrapped in `<ProtectedRoute>` (redirects to `/login` when unauthenticated, attaches `Authorization: Bearer <token>` on protected requests, and signs out cleanly on `401` or **Logout**):
-  - **Top KPI Summary Bar**: Displays **Total Blankets Available**, **Total Jackets Available**, **Active Pickups**, and **Open Alerts** with colored top accents and 1-second pulse highlights.
-  - **Volunteer View**: 3-column grid of collection point cards with stock status dots, tinted progress bars, inline shelter/quantity controls, and **Claim Pickup** (`409 Conflict` banner + auto-refresh).
-  - **Shelter View**: Urgency-highlighted shelter cards with inbound `IN_TRANSIT` counts and immediate `-5` / `-1` / `+1` / `+5` controls.
-  - **Live Logistics Log**: Status-filterable pickup table with lifecycle buttons, amber warning banners on flagged `IN_TRANSIT` pickups, and an inline **Split & Reroute** action bar.
-  - **Activity Feed & Cross-Tab Sync**: Timestamped vertical timeline sidebar synchronized across browser tabs via `BroadcastChannel`.
+### Frontend Environment Variables (`frontend/.env`)
 
----
+Create `frontend/.env` from [frontend/.env.example](frontend/.env.example):
 
-## Local Setup & Testing
-
-### Backend (`backend/`)
-
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements-dev.txt
-.\.venv\Scripts\pytest.exe tests -v
+```env
+VITE_API_BASE_URL=https://<your-api-id>.execute-api.<region>.amazonaws.com
+VITE_COGNITO_REGION=<your-aws-region>
+VITE_COGNITO_USER_POOL_ID=<your-user-pool-id>
+VITE_COGNITO_CLIENT_ID=<your-app-client-id>
 ```
 
-Run the backend locally against your AWS DynamoDB tables:
+> Leave `VITE_API_BASE_URL=/api` when running Vite alongside [backend/local_server.py](backend/local_server.py) on port `8000` (proxied automatically in [frontend/vite.config.js](frontend/vite.config.js)).
 
-```powershell
-.\.venv\Scripts\python.exe local_server.py --port 8000
-```
-
-Seed initial data (3 collection points, 3 shelters, 0 pickups):
-
-```powershell
-.\.venv\Scripts\python.exe seed.py
-```
-
-#### Backend Environment Variables
+### Backend Environment Variables (Lambda / Local)
 
 | Variable | Default | Description |
 |---|---|---|
@@ -183,46 +210,56 @@ Seed initial data (3 collection points, 3 shelters, 0 pickups):
 | `PICKUPS_TABLE` | `Pickups` | DynamoDB table name for volunteer pickups |
 | `ALLOWED_ORIGIN` | `*` | CORS `Access-Control-Allow-Origin` header value |
 
-### Frontend (`frontend/`)
+### Local Setup Commands
 
-```powershell
-cd frontend
-npm install
-npm run dev
-```
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/RamanujAgrawal/blanket-run-dev.git
+   cd blanket-run-dev
+   ```
 
-Configure `frontend/.env` (see [frontend/.env.example](frontend/.env.example)):
+2. **Install & run the frontend**
+   ```bash
+   cd frontend
+   npm install
+   cp .env.example .env   # Fill in your API Gateway and Cognito values
+   npm run dev
+   ```
+   Build for production:
+   ```bash
+   npm run build
+   ```
 
-```env
-VITE_API_BASE_URL=https://qzoczfnvoa.execute-api.ap-southeast-2.amazonaws.com
-VITE_COGNITO_REGION=ap-southeast-2
-VITE_COGNITO_USER_POOL_ID=<your-user-pool-id>
-VITE_COGNITO_CLIENT_ID=<your-app-client-id>
-```
+3. **Run backend tests & local API server (optional)**
+   ```bash
+   cd backend
+   python -m venv .venv
+   # Windows PowerShell: .\.venv\Scripts\pip.exe install -r requirements-dev.txt
+   # macOS/Linux:        ./.venv/bin/pip install -r requirements-dev.txt
+   ./.venv/bin/pytest tests -v
+   ./.venv/bin/python seed.py
+   ./.venv/bin/python local_server.py --port 8000
+   ```
 
-Build for production:
-
-```powershell
-npm run build
-```
+4. **Package Lambda deployment archives**
+   ```bash
+   python backend/build_zips.py
+   ```
+   Generates `backend/dist/blanket_run_api.zip` (unified `lambda_function.lambda_handler` bundle) and individual handler archives.
 
 ---
 
-## Deployment
+## Deployment Notes (AWS Amplify)
 
-### Backend (AWS Lambda + API Gateway)
+- **App Root**: Set monorepo app root to `frontend/` (build command: `npm run build`, output directory: `dist`).
+- **Environment Variables**: Add `VITE_API_BASE_URL`, `VITE_COGNITO_REGION`, `VITE_COGNITO_USER_POOL_ID`, and `VITE_COGNITO_CLIENT_ID` in **Amplify Console → App settings → Environment variables**.
+- **SPA Rewrite Rule**: Under **Hosting → Rewrites and redirects**, add a rewrite rule so client-side routes (`/intake`, `/login`, `/dashboard`) resolve cleanly on refresh without a static 404:
+  - **Source address**: `/<*>`
+  - **Target address**: `/index.html`
+  - **Type**: `200 (Rewrite)`
 
-- **Single-Function Zip (AWS Console)**:
-  ```powershell
-  python backend/build_zips.py
-  ```
-  Upload `backend/dist/blanket_run_api.zip` to a Python 3.12+ Lambda function with handler `lambda_function.lambda_handler` (recommended: `15s` timeout, `256 MB` memory, DynamoDB permissions on `CollectionPoints`, `Shelters`, and `Pickups`) behind an API Gateway HTTP API with CORS enabled and routes `GET /dashboard`, `POST /claims`, `PATCH /claims/{id}/status`, `POST /claims/{id}/reroute`, and `PATCH /shelters/{id}/needs` (or `ANY /{proxy+}`).
-- **AWS SAM** (`CreateTables=false` by default to reuse existing DynamoDB tables):
-  ```powershell
-  sam build --template-file backend/template.yaml
-  sam deploy --guided
-  ```
+---
 
-### Frontend (AWS Amplify)
+## Author & Acknowledgements
 
-Deployed at **https://blanket-run-dev.amplify.app/** with app root `frontend/`, build command `npm run build`, output directory `dist`, environment variable `VITE_API_BASE_URL` pointing to the API Gateway endpoint, and an Amplify SPA rewrite rule (`/<*>` → `/index.html`, `200 (Rewrite)`) so `/intake` and `/dashboard` resolve cleanly on direct navigation.
+Built by **Ramanuj Agrawal** ([https://github.com/RamanujAgrawal](https://github.com/RamanujAgrawal)).

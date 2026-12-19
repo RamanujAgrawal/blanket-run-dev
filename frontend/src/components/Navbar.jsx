@@ -1,4 +1,5 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { AlertTriangle, RefreshCw, Truck } from "lucide-react";
 
 const TABS = [
@@ -7,11 +8,23 @@ const TABS = [
   { id: "logistics", label: "Live Logistics Log" },
 ];
 
-export function Navbar({ activeTab, onTabChange, alertCount, loading, onRefresh }) {
+export function Navbar({
+  activeTab,
+  onTabChange,
+  onNavigateHome,
+  alertCount,
+  loading,
+  onRefresh,
+}) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onNavigateHome}
+          className="flex items-center gap-3 text-left transition hover:opacity-85"
+          title="Back to landing page"
+        >
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm ring-1 ring-amber-600/20">
             <Truck className="h-5 w-5" />
           </div>
@@ -21,9 +34,9 @@ export function Navbar({ activeTab, onTabChange, alertCount, loading, onRefresh 
             </h1>
             <p className="text-xs text-slate-500">Winter Relief Dispatch</p>
           </div>
-        </div>
+        </button>
 
-        <nav className="flex flex-wrap items-center gap-1 rounded-full border border-slate-200/80 bg-slate-100/90 p-1">
+        <nav className="flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1 sm:rounded-full">
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -31,24 +44,33 @@ export function Navbar({ activeTab, onTabChange, alertCount, loading, onRefresh 
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-150 ${
+                className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 ${
                   isActive
-                    ? "bg-slate-900 text-white shadow-sm"
+                    ? "text-white"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                {tab.label}
-                {tab.id === "logistics" && alertCount > 0 && (
-                  <span
-                    className={`ml-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-semibold ${
-                      isActive
-                        ? "bg-amber-500 text-white"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {alertCount}
-                  </span>
+                {isActive && (
+                  <motion.span
+                    layoutId="activeTabPill"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-slate-900 shadow-sm"
+                  />
                 )}
+                <span className="relative z-10 inline-flex items-center">
+                  {tab.label}
+                  {tab.id === "logistics" && alertCount > 0 && (
+                    <span
+                      className={`ml-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                        isActive
+                          ? "bg-amber-500 text-white"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {alertCount}
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}

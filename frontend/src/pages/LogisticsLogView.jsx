@@ -96,7 +96,7 @@ function SplitRerouteBar({
           value={targetShelterId}
           disabled={isBusy}
           onChange={(e) => setTargetShelterId(e.target.value)}
-          className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none"
+          className="w-full max-w-full rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none sm:w-auto"
         >
           {candidateShelters.map((shelter) => (
             <option key={shelter.shelterId} value={shelter.shelterId}>

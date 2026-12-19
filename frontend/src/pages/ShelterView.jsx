@@ -115,7 +115,7 @@ export function ShelterView({
 
                   <div className="mt-4 space-y-3">
                     <div
-                      className={`flex items-center justify-between rounded-lg border p-3 transition-colors ${
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 transition-colors ${
                         flashBlankets
                           ? "animate-flash-alert border-amber-400 bg-amber-50"
                           : "border-blue-100/70 bg-blue-50/45"
@@ -173,7 +173,7 @@ export function ShelterView({
                     </div>
 
                     <div
-                      className={`flex items-center justify-between rounded-lg border p-3 transition-colors ${
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 transition-colors ${
                         flashJackets
                           ? "animate-flash-alert border-amber-400 bg-amber-50"
                           : "border-teal-100/70 bg-teal-50/45"

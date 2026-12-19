@@ -7,6 +7,7 @@ import { Navbar } from "./components/Navbar";
 import { RerouteModal } from "./components/RerouteModal";
 import { ShelterForm } from "./components/ShelterForm";
 import { StatsBar } from "./components/StatsBar";
+import { LandingPage } from "./pages/LandingPage";
 import { LogisticsLogView } from "./pages/LogisticsLogView";
 import { ShelterView } from "./pages/ShelterView";
 import { VolunteerView } from "./pages/VolunteerView";
@@ -30,6 +31,13 @@ function makeActivityEntry(message, tone = "neutral") {
 }
 
 export default function App() {
+  const [showDashboard, setShowDashboard] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.location.pathname.startsWith("/dashboard") ||
+      window.location.hash === "#/dashboard"
+    );
+  });
   const [activeTab, setActiveTab] = useState("volunteer");
   const [collectionPoints, setCollectionPoints] = useState([]);
   const [shelters, setShelters] = useState([]);
@@ -79,6 +87,37 @@ export default function App() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleRouteChange = () => {
+      setShowDashboard(
+        window.location.pathname.startsWith("/dashboard") ||
+          window.location.hash === "#/dashboard"
+      );
+    };
+    window.addEventListener("popstate", handleRouteChange);
+    window.addEventListener("hashchange", handleRouteChange);
+    return () => {
+      window.removeEventListener("popstate", handleRouteChange);
+      window.removeEventListener("hashchange", handleRouteChange);
+    };
+  }, []);
+
+  function openDashboard(initialTab = "volunteer") {
+    setActiveTab(initialTab);
+    setShowDashboard(true);
+    if (typeof window !== "undefined" && window.location.hash !== "#/dashboard") {
+      window.history.pushState({}, "", "#/dashboard");
+    }
+  }
+
+  function navigateHome() {
+    setShowDashboard(false);
+    if (typeof window !== "undefined" && (window.location.hash || window.location.pathname !== "/")) {
+      window.history.pushState({}, "", "/");
+    }
+  }
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return undefined;
@@ -286,11 +325,31 @@ export default function App() {
     await loadAll();
   }
 
+  const totalBlankets = collectionPoints.reduce(
+    (sum, p) => sum + Number(p.blanketsAvailable || 0),
+    0
+  );
+  const totalJackets = collectionPoints.reduce(
+    (sum, p) => sum + Number(p.jacketsAvailable || 0),
+    0
+  );
+
+  if (!showDashboard) {
+    return (
+      <LandingPage
+        onOpenDashboard={openDashboard}
+        totalBlankets={collectionPoints.length > 0 ? totalBlankets : undefined}
+        totalJackets={collectionPoints.length > 0 ? totalJackets : undefined}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <Navbar
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        onNavigateHome={navigateHome}
         alertCount={alertCount}
         loading={loading}
         onRefresh={loadAll}
